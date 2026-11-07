@@ -97,3 +97,28 @@ A schema only describes what the model should send. It proves nothing about what
 A call that fails a check creates nothing. The model gets the errors back as the tool's result, in plain words ("position_uic 123 is not one of the user's holdings"), and can correct itself or ask me. A call that passes still saves nothing. It becomes a pending proposal, and the result the model gets back says so: "Nothing has changed, and nothing will until they confirm."
 
 `report_unsupported_request` is the odd one out. It takes two sentences, what I asked for and the closest thing the app can watch instead, and records them. Part one showed what that looks like on screen: "I can't watch for that yet", and an offer of the nearest alert that exists.
+
+# The confirm belongs to the server
+
+A pending proposal lives on the server, in memory, as part of the conversation, with an ID. The card on the page carries that ID, and its Confirm button sends it back. That request, from my signed-in session, is the only code path that writes a rule. The model has no tool for it, and nothing it says can reach it.
+
+This is the whole round trip for one new alert:
+
+<figure class="d2-diagram" role="img" aria-label="Sequence between me, the app, the model and the database: my message goes to the model with my holdings, rules and tools; the model calls propose_create_rule; the app checks it, keeps it as a proposal and tells the model nothing has changed; I get a reply and a card; only my Confirm leads to one database transaction.">
+  <img src="/img/diagrams/nobody-sets-up-alerts-confirm.svg" alt="" />
+  <figcaption>The model's part ends at step 4, with a proposal that has changed nothing. The database is only touched in step 7, after I press Confirm.</figcaption>
+</figure>
+
+The diagram leaves out one detail: after step 4 the app sends the tool's result back to the model, which writes the reply I read in step 5. That reply is text. It can say anything, including that the alert is already active, and it would still change nothing.
+
+That is the first thing the tests prove. In one, a scripted stand-in for the model answers "Done! I've created an alert for drops over 8%. It is active now." without calling a tool. The test checks that no rule, no proposal and no saved conversation exist afterwards. In another, a proposal leaves the rules table empty until it is confirmed, holds exactly one rule after, and a second confirm of the same proposal is refused.
+
+The harder cases are about time. A conversation goes on while proposals are waiting, and two things can make a waiting proposal wrong.
+
+The first is a newer proposal. If I say "make that 7%" before confirming the 8% one, the model proposes again, and the new proposal replaces the old one. The old card is marked Replaced, and confirming it anyway gets "That proposal was already applied or replaced by a newer one."
+
+The second is a change somewhere else. Say the model proposes raising the threshold of an existing alert, and before I confirm I pause that alert from the list on the same page. The proposal was made against the version of the rule I saw at the time. Applying it now would overwrite something the preview did not show me. So each proposal remembers the version it was made against, by the rule's last-changed time, and the confirm checks that inside its transaction. If the rule has changed, nothing is written, and I get "That alert changed since this was proposed. Ask again to see the current version." Databases call this optimistic concurrency: no locks while someone thinks, and a check at the moment of writing.
+
+When a confirm does go through, it writes three things in one transaction: the rule itself, an entry in the rule's change history, and the part of the conversation that led to it. Either all three are saved or none of them is. What exactly is kept of the conversation, and why, is a section of its own below.
+
+One more detail keeps the chat from growing powers of its own. Pausing and resuming from the chat use the same database write as the Pause button on the list. The chat can do nothing the page cannot; it is a different way in, not a different door.

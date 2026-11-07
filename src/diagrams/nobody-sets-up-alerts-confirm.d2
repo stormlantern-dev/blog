@@ -1,0 +1,16 @@
+shape: sequence_diagram
+
+me: "Me"
+server: "The app"
+model: "The model"
+db: "Database"
+
+me -> server: "1. \"tell me if anything drops 8%\""
+server -> model: "2. message, holdings, rules, tools"
+model -> server: "3. propose_create_rule(…)"
+server -> model: "4. checked, kept as a proposal:\n\"nothing has changed\"" {
+  style.stroke-dash: 3
+}
+server -> me: "5. reply, and a card with Confirm"
+me -> server: "6. Confirm"
+server -> db: "7. one transaction"
