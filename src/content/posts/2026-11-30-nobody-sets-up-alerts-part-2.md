@@ -23,7 +23,9 @@ Outline: agreed in chat, 2026-11-07; audience changed to part one's on
 1 letting a model change settings; 2 what the model may ask for; 3 only my
 click saves; 4 one sentence; 5 nothing written by anyone else; 6 keep only
 what led to a change; 7 what the instructions could not do; 8 testing;
-9 what is not done.
+9 what is not done (include: a second proposal for a NEW alert does not
+replace the first; both cards stay confirmable; found while recording).
+Recordings: scripts/recordings/nobody-sets-up-alerts-part-2.mjs.
 -->
 
 [Part one](/posts/2026-11-23-nobody-sets-up-alerts/) was about an alert system in my investing app that never sent an alert, because setting one up meant filling in a form in the system's own terms, and nobody did. What fixed it was a conversation: you say what you want to know, the app drafts the alert, and nothing happens until you confirm it. Google Home and Slack's Workflow Builder settled on the same three steps: the model drafts, you check, a separate step makes it real.
@@ -96,7 +98,16 @@ The app has tests for this: small programs that run on every change to the code,
 
 The harder cases are about time. A conversation goes on while a proposal is waiting, and two things can make a waiting proposal wrong.
 
-The first is a newer proposal. If I say "make that 7%" before confirming the 8% one, the model proposes again, and the new proposal replaces the old one. The old card is marked Replaced, and confirming it anyway gets "That proposal was already applied or replaced by a newer one."
+The first is a newer proposal for the same alert. If I ask to change an alert and then change my mind before confirming, the model proposes again, and the new proposal replaces the old one. The old card is marked Replaced, and confirming it anyway gets "That proposal was already applied or replaced by a newer one." The recordings in this post use the same invented demo portfolio as part one, with the real language model behind them.
+
+<figure>
+  <video data-autoplay controls loop muted playsinline preload="metadata" width="1100" height="1020" poster="/img/posts/nobody-sets-up-alerts-part-2/alert-chat-replaced-poster.jpg" aria-label="Screen recording of changing an alert twice in the chat.">
+    <source src="/img/posts/nobody-sets-up-alerts-part-2/alert-chat-replaced.mp4" type="video/mp4" />
+  </video>
+  <figcaption>Asked to make a daily-move alert 7%, the chat proposes the change as Now and After. Asked for 6% instead, it proposes again, and the first card turns into Replaced. Only the second can be confirmed, and the list then shows 6%.</figcaption>
+</figure>
+
+That only works for an alert that already exists. A new alert has nothing yet to be the same as, so "make that 7%" after a proposed 8% alert gives a second card next to the first, and both can be confirmed. I found that while recording this post, and it is on the list at the end.
 
 The second is a change somewhere else. Say the model proposes a higher threshold for an alert I already have, and before I confirm, I pause that alert from the list on the same page. The card shows the alert as it was when the model proposed the change. Confirming it now would overwrite something the card did not show me. So each proposal remembers which version of the alert it was made for, and when I confirm, the app checks that the alert has not changed since. If it has, nothing is saved, and I get "That alert changed since this was proposed. Ask again to see the current version." It is the same problem as two people editing one document, solved the usual way: no locking while someone thinks, and a check at the moment of saving.
 
@@ -134,6 +145,15 @@ A test holds the line. It stores a news article with the headline "ASML shares s
 The hard case came later, with a question I wanted to ask: why did I get this alert? The answer is the reason the app wrote down when it decided the alert was worth sending. For a news alert, that reason was written from the article. It is someone else's text, one step removed.
 
 So the model sees the alerts I was sent as facts only: when, which alert, which holding, how important. When I ask why, it can point at one of them, and that is all it can do. The app then shows me the reason on a card, exactly as it was written, and tells the model only that it was shown. Its instructions say the same: you do not see the reason, so do not explain or guess it.
+
+<figure>
+  <video data-autoplay controls loop muted playsinline preload="metadata" width="1100" height="1020" poster="/img/posts/nobody-sets-up-alerts-part-2/alert-chat-why-poster.jpg" aria-label="Screen recording of asking why an alert was sent.">
+    <source src="/img/posts/nobody-sets-up-alerts-part-2/alert-chat-why.mp4" type="video/mp4" />
+  </video>
+  <figcaption>Asked why an alert about ASML was sent, the model writes one sentence: the reason is now shown. The card below it is the app's, with the reason quoted as it was recorded when the alert was sent.</figcaption>
+</figure>
+
+The reply above the card is the model's. The quote inside the card is not; the model has never seen it.
 
 That has a cost. The model cannot talk the reason through with me, or tell me whether it sounds serious. For a chat whose job is to change what I am alerted about, I would rather have that gap than the alternative.
 
