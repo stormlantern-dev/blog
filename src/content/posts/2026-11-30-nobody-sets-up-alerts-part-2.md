@@ -23,8 +23,7 @@ Outline: agreed in chat, 2026-11-07; audience changed to part one's on
 1 letting a model change settings; 2 what the model may ask for; 3 only my
 click saves; 4 one sentence; 5 nothing written by anyone else; 6 keep only
 what led to a change; 7 what the instructions could not do; 8 testing;
-9 what is not done (include: a second proposal for a NEW alert does not
-replace the first; both cards stay confirmable; found while recording).
+9 what is not done.
 Recordings: scripts/recordings/nobody-sets-up-alerts-part-2.mjs.
 -->
 
@@ -98,16 +97,16 @@ The app has tests for this: small programs that run on every change to the code,
 
 The harder cases are about time. A conversation goes on while a proposal is waiting, and two things can make a waiting proposal wrong.
 
-The first is a newer proposal for the same alert. If I ask to change an alert and then change my mind before confirming, the model proposes again, and the new proposal replaces the old one. The old card is marked Replaced, and confirming it anyway gets "That proposal was already applied or replaced by a newer one." The recordings in this post use the same invented demo portfolio as part one, with the real language model behind them.
+The first is a newer proposal. If I say "make that 7%" before confirming the 8% one, the model proposes again, and the new proposal replaces the old one. It has to say which one it replaces, and the app checks that it names a proposal that is still waiting. The old card is marked Replaced, and confirming it anyway gets "That proposal was already applied or replaced by a newer one." The recordings in this post use the same invented demo portfolio as part one, with the real language model behind them.
 
 <figure>
   <video data-autoplay controls loop muted playsinline preload="metadata" width="1100" height="1020" poster="/img/posts/nobody-sets-up-alerts-part-2/alert-chat-replaced-poster.jpg" aria-label="Screen recording of changing an alert twice in the chat.">
     <source src="/img/posts/nobody-sets-up-alerts-part-2/alert-chat-replaced.mp4" type="video/mp4" />
   </video>
-  <figcaption>Asked to make a daily-move alert 7%, the chat proposes the change as Now and After. Asked for 6% instead, it proposes again, and the first card turns into Replaced. Only the second can be confirmed, and the list then shows 6%.</figcaption>
+  <figcaption>Asked for an alert on any holding that drops 8% in a day, the chat proposes it. Asked for 7% instead, it proposes again, and the first card turns into Replaced. Only the second can be confirmed, and the list then shows one alert, at 7%.</figcaption>
 </figure>
 
-That only works for an alert that already exists. A new alert has nothing yet to be the same as, so "make that 7%" after a proposed 8% alert gives a second card next to the first, and both can be confirmed. I found that while recording this post, and it is on the list at the end.
+That was not always so. While recording this post, I found that only a change to an existing alert replaced an earlier proposal. For a new alert, "make that 7%" put a second card next to the first, and both could be confirmed: two alerts for one wish. Recommending several alerts at once has to keep its cards apart, so the app could not simply replace every waiting proposal. Now the model says which proposal a new one replaces, and the app checks it. I fixed it before writing this paragraph, which is one thing recording a feature for readers is good for.
 
 The second is a change somewhere else. Say the model proposes a higher threshold for an alert I already have, and before I confirm, I pause that alert from the list on the same page. The card shows the alert as it was when the model proposed the change. Confirming it now would overwrite something the card did not show me. So each proposal remembers which version of the alert it was made for, and when I confirm, the app checks that the alert has not changed since. If it has, nothing is saved, and I get "That alert changed since this was proposed. Ask again to see the current version." It is the same problem as two people editing one document, solved the usual way: no locking while someone thinks, and a check at the moment of saving.
 

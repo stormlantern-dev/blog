@@ -117,10 +117,7 @@ if (clip === "peek") {
 }
 
 if (clip === "replaced") {
-  // A newer proposal replaces an older one for the same existing alert. A
-  // new alert has nothing to be the same as, so this clip changes one.
-  await addAlert(setupPage, "Tell me if any holding moves more than 8% in a day");
-
+  // A refined proposal replaces the pending one: ask for 8%, then 7%.
   const ctx = await recorder(state);
   const page = await ctx.newPage();
   await page.goto("/alerts");
@@ -128,12 +125,12 @@ if (clip === "replaced") {
   await park(page, 820, 260);
   await page.waitForTimeout(600);
 
-  await say(page, "Make my daily move alert 7% instead");
+  await say(page, "Tell me if anything drops more than 8% in a day");
   const cards = chat(page).locator("[data-proposal]");
   await cards.first().waitFor({ timeout: 60_000 });
   await page.waitForTimeout(1500);
 
-  await say(page, "Actually, make it 6%");
+  await say(page, "Actually, make that 7%");
   await cards.nth(1).waitFor({ timeout: 60_000 });
   await cards.first().filter({ hasText: /Replaced/i }).waitFor({ timeout: 10_000 });
   await page.waitForTimeout(800);
@@ -141,7 +138,8 @@ if (clip === "replaced") {
   await page.waitForTimeout(1500);
 
   await glideClick(page, cards.nth(1).getByRole("button", { name: /Confirm/ }));
-  await page.waitForTimeout(800);
+  await page.locator("#alerts tr[data-alert-rule]").first().waitFor({ timeout: 30_000 });
+  await page.waitForTimeout(500);
   await glide(page, page.locator("#alerts tr[data-alert-rule]").first());
   await page.waitForTimeout(2000);
   await finish(ctx, page, "replaced");
