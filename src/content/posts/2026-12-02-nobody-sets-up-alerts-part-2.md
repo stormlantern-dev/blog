@@ -184,7 +184,23 @@ Every chat with a language model starts with instructions: a page of plain text,
 
 A model follows its instructions most of the time. Not every time, and not always the same way twice. Four times while building this chat, an instruction turned out not to be enough, and each time something moved out of the instructions and into the app.
 
-The first was formatting. The instructions ask for plain sentences, with no headings, bold or lists. The replies often had them anyway, and the chat showed the raw symbols. Asking more firmly would have made that rarer, not impossible. So the app now turns whatever formatting arrives into tidy text, and lets only a handful of harmless kinds through: paragraphs, emphasis, lists. A link keeps its words and loses its destination. The instruction is still there; the app no longer depends on it.
+The first was formatting. The instructions ask for plain sentences, with no headings, bold or lists. The replies often had them anyway, written the way models write formatting: two asterisks around a word for bold, a hash sign in front of a heading. The chat showed those symbols as they were.
+
+Asking more firmly would have made that rarer, not impossible. So the app now turns whatever formatting arrives into tidy text. Here is one reply, invented for this post but typical, as the model wrote it and as the chat shows it now:
+
+<figure class="compare" role="group" aria-label="A model reply with formatting symbols, next to the same reply as the chat shows it: a bold first line, bold and italic words, a short list, and a link turned into plain words.">
+<div class="compare-panes">
+<div><p class="compare-label">As the model wrote it</p><p class="compare-raw">## Proposal
+I've proposed a **daily-move alert** for *all holdings*:
+- Threshold: **8%**
+- Window: one day
+&#10;Your alerts are on the [Alerts page](https://example.com/alerts).</p></div>
+<div><p class="compare-label">As the chat shows it</p><p><strong>Proposal</strong></p><p>I've proposed a <strong>daily-move alert</strong> for <em>all holdings</em>:</p><ul><li>Threshold: <strong>8%</strong></li><li>Window: one day</li></ul><p>Your alerts are on the Alerts page.</p></div>
+</div>
+<figcaption>Before the change, the chat showed the left-hand version as it stands. Now the heading becomes a bold line, emphasis and the list are kept, and the link keeps its words but no longer goes anywhere.</figcaption>
+</figure>
+
+Only a handful of harmless kinds of formatting get through: paragraphs, emphasis, lists and code. Anything else keeps its words and loses its formatting. A link loses its destination, so nothing the model writes can send me somewhere else. The instruction is still there; the app no longer depends on it.
 
 The second was saying no. When I ask for something the app cannot watch, the instructions tell the model to start its reply with "I can't watch for that yet". Recording the request does not depend on that: it happens when the model makes the request for it, whatever it writes. And when its reply leaves the sentence out, the app puts it in front. The one answer I must not miss does not rest on the model's phrasing.
 

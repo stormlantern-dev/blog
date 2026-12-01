@@ -77,6 +77,38 @@
   margin-top: var(--sl-space-2);
 }
 
+/* Two panels side by side, such as a reply as written and as shown:
+   <figure class="compare"><div class="compare-panes"><div>…</div><div>…</div></div>
+   <figcaption>…</figcaption></figure>. Stacks on a phone. */
+.prose .compare-panes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--sl-space-3);
+}
+.prose .compare-panes > div {
+  background: var(--sl-color-panel);
+  border: 1px solid var(--sl-color-panel-border);
+  border-radius: var(--sl-radius-panel);
+  padding: var(--sl-space-3) var(--sl-space-4);
+  font-size: var(--sl-font-size-sm);
+  min-width: 0;
+}
+.prose .compare-label {
+  color: var(--sl-color-muted);
+  font-size: var(--sl-font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0 0 var(--sl-space-2);
+}
+.prose .compare-raw {
+  font-family: var(--sl-font-family-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.prose .compare-panes p:last-child,
+.prose .compare-panes ul:last-child { margin-bottom: 0; }
+
 /* Inline code (block code is owned by expressive-code) */
 .prose :not(pre) > code {
   font-family: var(--sl-font-family-mono);
