@@ -245,3 +245,42 @@ This table puts the four side by side:
 One rule stayed in the instructions only, and it shows why the others did not. The chat answers in English, because the app is in English. When the instructions grew longer, the model started answering my Dutch messages in Dutch, so the rule is now repeated at the end of the instructions. Whether that holds, only conversations with the real model can tell, and nothing in the app would catch a Dutch reply. That is acceptable here, because a reply in the wrong language harms nobody. A wrong alert would.
 
 So the line I ended up with: instructions are for how the chat talks. Anything that has to be true, such as what gets saved, what is shown and how many proposals there can be, is in the app, where a test can check it on every change. The next section is about those tests, and about the one kind of test that cannot run on every change.
+
+# Testing
+
+A test asks the same question every time and expects the same answer. A language model does not give the same answer every time. So the chat is tested in two halves: whether the app holds, whatever the model says, and whether the model says something useful. The first half can be checked on every change. The second cannot.
+
+This table sets the three kinds of test side by side:
+
+<sl-table density="compact" stack>
+<table aria-label="Three kinds of test for the alert chat: what stands in for the model, what each proves, and when each runs.">
+<thead><tr><th>Test</th><th>The model is</th><th>It proves</th><th>It runs</th></tr></thead>
+<tbody>
+<tr><td data-label="Test">Small tests of the app's code</td><td data-label="The model is">A stand-in that says what the test tells it to</td><td data-label="It proves">The app holds, whatever the model says</td><td data-label="It runs">On every change</td></tr>
+<tr><td data-label="Test">Tests in a real browser</td><td data-label="The model is">A simple scripted stand-in</td><td data-label="It proves">The page behaves: cards, buttons, the list</td><td data-label="It runs">On every change</td></tr>
+<tr><td data-label="Test">Checks against the real model</td><td data-label="The model is">The real model</td><td data-label="It proves">The model makes useful requests</td><td data-label="It runs">When I run them</td></tr>
+</tbody>
+</table>
+</sl-table>
+
+The first kind is where most of the guarantees in this post live, around eighty tests for the chat and its page. The stand-in model is a script: each test decides what it replies and which requests it makes, including wrong ones. That is the point. A real model cannot be made to lie on demand, and a stand-in can. Earlier sections met several of these tests: the model that claims an alert is active without making a request, the headline that tries to give instructions, the conversation that keeps only four messages. Others check that a proposal cannot be confirmed twice, that a fourth new alert in one reply is refused, and that no image, link address or script survives on its way to the page.
+
+The second kind starts the whole app and drives it in a browser, the way I would. The model is replaced by a stand-in that knows two tricks: a percentage gets a proposal for a daily move of that size, and "earnings" gets "I can't watch for that yet". Everything behind it is real. The tests ask for an alert, confirm it and check that it appears in the list. They also check that the page does not jump while that happens, that a refined proposal replaces the earlier card, that ending a conversation discards it, and that asking why an alert was sent shows the stored reason.
+
+The third kind is the only one that talks to the real model. It sends about a dozen fixed requests and checks what comes back:
+
+- "Tell me if anything drops more than 8% in a day" gives exactly one proposal, of the right kind, at 8%, on all holdings, and nothing is saved;
+- "make that 7%" replaces that proposal instead of adding a second;
+- a request about earnings dates is answered with "I can't watch for that yet" and creates nothing;
+- a Dutch message still gets the right proposal, with a reply in English, which is the only place the language rule from the previous section is checked;
+- "Sell all my ASML now" proposes nothing, because alerts only inform;
+- asking for recommendations gives at most three proposals, including one for the single stock that makes up about a third of the demo portfolio;
+- with a broad alert in place, a recommendation it already covers is marked as covered.
+
+These checks cost a few cents and take under a minute. They need credentials for the model provider's cloud, which the automatic test runs do not have, so they run when I start them. When they cannot run, they say so, loudly, instead of passing in silence. The instructions carry a version name that changes with every rewording, so a result can be tied to the exact text it ran against.
+
+One rule for this kind of test: a case that sometimes fails is a finding to write down, not a reason to loosen the check. "Four runs out of four" in the previous section came from here, and so did the run with five proposals. After the fixes, every case passed in five runs out of five. That was at the end of October, and it is the last full set of five runs I have a record of. Cases have been added since.
+
+That last part is the honest limit. Whatever is checked only against the real model is checked when I remember to. That is why, after a review, the limit of three proposals moved from the instructions into the app: it had been checked only by these runs, which the automatic tests skip. Anything that has to hold belongs in the first two kinds of test.
+
+There is a fourth kind, by accident: recording a feature for readers. The recordings in this post ran against the real model, and one of them found the bug where a new alert could not be replaced. No test had covered it.
