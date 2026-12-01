@@ -284,3 +284,19 @@ One rule for this kind of test: a case that sometimes fails is a finding to writ
 That last part is the honest limit. Whatever is checked only against the real model is checked when I remember to. That is why, after a review, the limit of three proposals moved from the instructions into the app: it had been checked only by these runs, which the automatic tests skip. Anything that has to hold belongs in the first two kinds of test.
 
 There is a fourth kind, by accident: recording a feature for readers. The recordings in this post ran against the real model, and one of them found the bug where a new alert could not be replaced. No test had covered it.
+
+# What is not done
+
+Part one ended with the ways this could still fail in use: alerts that go quiet again, alerts that turn into noise. This post ends with what is unfinished in the building of it.
+
+**The model could still keep a met alert quiet.** Part one described the step between a match and a notification: a model scores each match from one to ten, and only a high enough score is sent. So even after this whole post about a model that cannot save anything, a model could still decide that something I had asked for was not worth telling me. In late November it did. An alert for a daily move of 5% was met at every hourly check for more than two days, the model scored it below the bar each time, and nothing was sent. Now a threshold I set is sent when it is met, at most once a day per holding, and the model only writes the message. Its score still decides for news, where whether something matters is a judgement. That change is built and tested, but not yet released.
+
+**The model is being replaced.** The model version the app uses is being retired at the end of January, and its successor works differently enough that changing its name alone would break every call. Part one ended on this risk: a new model can read the same instructions differently. The tests in the previous section will catch what the app does wrong with it. Whether the new model still proposes the right alerts, says no plainly and answers in English, only the checks against the real model can tell, and those run when I start them. So the switch waits for those runs, on purpose.
+
+**Advice is forbidden only in the instructions.** The chat proposes alerts, never trades, and the checks against the real model test that "Sell all my ASML now" proposes nothing. But nothing checks the words of a reply. A sentence such as "you might want to trim that position" would reach me as written. The plan follows the line from earlier in this post: a check in the app on everything a model writes for me, before it is shown, so the rule does not depend on the model obeying it.
+
+**An alert on a holding I have sold says nothing.** Part one ended with one: an alert on a price, for a holding that was sold at that very price. It stays in the list, it can never go off, and nothing points that out. The fix is agreed and follows the same rule as the chat: the app will say that the alert is waiting until I hold that stock again, and offer to remove it. It will not pause or delete anything by itself.
+
+**Whether it works is not settled.** When I started, I set two measures. Within two weeks of the release, at least one alert active: as part one said, four are, after months of none. Within a month, alerts sent, and none of them paused for being noisy: the chat went live in late October, so that month has only just ended. What it shows is for a later post.
+
+None of these change the rule this post is about. The model proposes; a person decides; and wherever the model's words could still decide something, the work left is to move that decision into the app, or to the person.
