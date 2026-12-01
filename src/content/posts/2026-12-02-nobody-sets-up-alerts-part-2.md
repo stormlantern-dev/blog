@@ -177,3 +177,37 @@ The kept messages are not an archive in the background. They are shown on each a
 The change, its history entry and the messages behind it are saved together, all or nothing. So an alert never changes without a record of why, and there is never a record of a change that did not happen.
 
 A test holds this as well. A stand-in for the model goes through a short conversation: a greeting, a request for an alert on any holding that drops 8%, which is confirmed, then a second request, which is taken back. Then the conversation is closed. Afterwards there is one alert and one kept exchange, holding exactly the four messages up to the confirm. The rest is gone, and the closed conversation can no longer be continued, or confirmed in.
+
+# What the instructions could not do
+
+Every chat with a language model starts with instructions: a page of plain text, written by whoever builds the product, that the model reads before anything else. Mine says what the chat is for, what the four kinds of alert are, how to recommend one, and how to talk: short, plain, in English, in my words rather than the app's.
+
+A model follows its instructions most of the time. Not every time, and not always the same way twice. Four times while building this chat, an instruction turned out not to be enough, and each time something moved out of the instructions and into the app.
+
+The first was formatting. The instructions ask for plain sentences, with no headings, bold or lists. The replies often had them anyway, and the chat showed the raw symbols. Asking more firmly would have made that rarer, not impossible. So the app now turns whatever formatting arrives into tidy text, and lets only a handful of harmless kinds through: paragraphs, emphasis, lists. A link keeps its words and loses its destination. The instruction is still there; the app no longer depends on it.
+
+The second was saying no. When I ask for something the app cannot watch, the instructions tell the model to start its reply with "I can't watch for that yet". Recording the request does not depend on that: it happens when the model makes the request for it, whatever it writes. And when its reply leaves the sentence out, the app puts it in front. The one answer I must not miss does not rest on the model's phrasing.
+
+The third was not proposing what I already have. The instructions say: do not propose an alert that an existing one already catches. With an alert in place for any holding that moves 5% in a day, I asked for suggestions, and the model proposed an alert for one holding moving 8%, which the first one already covers. It did so in four runs out of four, and rewording the instruction did not talk it out of it. Now the app works out by itself whether an existing alert covers a proposal, marks the card with the alert that already catches it, and tells the model, so it can say so plainly.
+
+That fix had a side effect worth telling. The first version of the message back to the model said, in effect, "this one adds nothing; offer something that does". The model did, past the limit of three proposals the instructions set: one run ended with five cards, two of them covered. So the limit is now the app's too. A fourth new alert in one reply is refused, and the message back says not to propose anything in its place.
+
+The fourth was the replaced proposal from earlier in this post. The model is told when a new proposal replaces a waiting one, and has to say which. The app checks that the one it names exists and is still waiting.
+
+This table puts the four side by side:
+
+<sl-table density="compact" stack>
+<table aria-label="Four instructions the model did not reliably follow, what it did instead, and what the app now does itself.">
+<thead><tr><th>The instructions said</th><th>The model did</th><th>The app now</th></tr></thead>
+<tbody>
+<tr><td data-label="The instructions said">Plain sentences, no formatting</td><td data-label="The model did">Often used headings, bold and lists</td><td data-label="The app now">Shows any formatting as tidy text, and allows only harmless kinds</td></tr>
+<tr><td data-label="The instructions said">Start with "I can't watch for that yet"</td><td data-label="The model did">Could leave it out</td><td data-label="The app now">Records the request regardless, and adds the sentence when it is missing</td></tr>
+<tr><td data-label="The instructions said">Do not propose what an existing alert catches</td><td data-label="The model did">Proposed it anyway, in four runs out of four</td><td data-label="The app now">Works out coverage itself and marks the card</td></tr>
+<tr><td data-label="The instructions said">At most three proposals at a time</td><td data-label="The model did">Made five in one run</td><td data-label="The app now">Refuses a fourth new alert in one reply</td></tr>
+</tbody>
+</table>
+</sl-table>
+
+One rule stayed in the instructions only, and it shows why the others did not. The chat answers in English, because the app is in English. When the instructions grew longer, the model started answering my Dutch messages in Dutch, so the rule is now repeated at the end of the instructions. Whether that holds, only conversations with the real model can tell, and nothing in the app would catch a Dutch reply. That is acceptable here, because a reply in the wrong language harms nobody. A wrong alert would.
+
+So the line I ended up with: instructions are for how the chat talks. Anything that has to be true, such as what gets saved, what is shown and how many proposals there can be, is in the app, where a test can check it on every change. The next section is about those tests, and about the one kind of test that cannot run on every change.
