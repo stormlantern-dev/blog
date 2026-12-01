@@ -1,6 +1,6 @@
 ---
 title: "Nobody sets up alerts, part 2: a chat that can only propose"
-date: 2026-11-30
+date: 2026-12-02
 summary: "How a chat can change an app's alerts without ever being allowed to save them: a short list of things it may ask for, a confirm only a person can press, and nothing in its view that someone else wrote."
 tags: [ux, llm]
 draft: false
@@ -157,3 +157,23 @@ The reply above the card is the model's. The quote inside the card is not; the m
 That has a cost. The model cannot talk the reason through with me, or tell me whether it sounds serious. For a chat whose job is to change what I am alerted about, I would rather have that gap than the alternative.
 
 One kind of outside text does still reach the model: the names of my holdings, as the broker reports them. They are short, they come from one known source, and the app squeezes each onto a single line before it goes in. That is a judgement, not a proof.
+
+# Keep only what led to a change
+
+A conversation about alerts is also a conversation about money: what I hold, what worries me, what I would do if something fell. Most of it is thinking out loud. So after a confirm, the question is not only what to save, but what not to.
+
+The conversation itself is never written down. It lives in the app's memory while it is open, and it is gone when I close it, when I leave it alone for half an hour, or when the app restarts. Any proposal I never confirmed goes with it.
+
+Two things outlive it.
+
+For every change I confirm, the app keeps the messages from both sides that led to it: everything since the previous confirm in that conversation, or since its start, up to the moment I pressed the button. One message would not be enough. "8%, only ASML" means nothing without the question it answers. What comes after the last confirm is discarded, and so is a conversation that never ended in one.
+
+For every request the app could not watch, it keeps my message and the reply to it. Together those are a list of alerts I wanted and could not have, which is how I decide which kind of alert to add next.
+
+What is kept is the text we wrote to each other, and nothing else: not the holdings and alerts the model was given, and not the requests it made to the app.
+
+The kept messages are not an archive in the background. They are shown on each alert's history page: every change in the same sentence the list uses, with what was said on the way to it. When an alert does something I did not expect, I can read what I asked for, and see whether the model got it wrong or I did. The history stays after an alert is deleted, including the change that deleted it.
+
+The change, its history entry and the messages behind it are saved together, all or nothing. So an alert never changes without a record of why, and there is never a record of a change that did not happen.
+
+A test holds this as well. A stand-in for the model goes through a short conversation: a greeting, a request for an alert on any holding that drops 8%, which is confirmed, then a second request, which is taken back. Then the conversation is closed. Afterwards there is one alert and one kept exchange, holding exactly the four messages up to the confirm. The rest is gone, and the closed conversation can no longer be continued, or confirmed in.
