@@ -5,6 +5,7 @@ import '../styles/site.css';
 
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import Analytics from '../components/Analytics.astro';
 
 interface Props {
   title?: string;
@@ -70,6 +71,7 @@ const imageURL = new URL(image, Astro.site);
     <meta property="og:image" content={imageURL} />
     {imageAlt && <meta property="og:image:alt" content={imageAlt} />}
     <meta name="twitter:card" content="summary_large_image" />
+    <Analytics />
   </head>
   <body>
     <!-- SVG tritone filter, hidden, available globally. Maps luminance to a

@@ -51,7 +51,7 @@ without needing a consent banner.
   server; positions stay in the one browser.
 - **A table of contents, or "jump to section".** Separate idea, separate PRD.
 - **Reading time in the RSS feed.** Feed readers show their own.
-- **Analytics on how far people read.** The blog has no analytics, on purpose.
+- **Analytics on how far people read.** The blog has no analytics, on purpose. (Since PRD 0071 it counts page views, cookieless; still nothing on how far people read.)
 - **A progress bar on pages other than posts** (home, tags, 404).
 - **A JavaScript fallback** for browsers without scroll-driven animations; see
   "What was ruled out".
