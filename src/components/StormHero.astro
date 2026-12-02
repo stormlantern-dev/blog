@@ -162,9 +162,9 @@ void main() {
 
   vec2 fl = flame(tuv, uTime, flameH);
   vec2 fq = (tuv - FLAME_BASE - vec2(0.0, FLAME_H * 0.4)) * vec2(uImgAspect, 1.0) / FLAME_H;
-  col += vec3(1.0, 0.6, 0.25) * exp(-dot(fq, fq) * 2.5) * 0.12 * flicker;
-  col = mix(col, vec3(1.0, 0.55, 0.15), fl.x);
-  col = mix(col, vec3(1.0, 0.93, 0.72), fl.y);
+  col += vec3(1.0, 0.85, 0.55) * exp(-dot(fq, fq) * 2.5) * 0.12 * flicker;
+  col = mix(col, vec3(1.0, 0.82, 0.42), fl.x);
+  col = mix(col, vec3(1.0, 0.98, 0.90), fl.y);
 
   float sky = smoothstep(0.35, 0.9, tuv.y);
   col = mix(col, COOL, uFlash * (0.12 + 0.23 * sky));
