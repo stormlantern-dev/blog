@@ -19,14 +19,20 @@ interface Props {
 const {
   title = 'Dirk Louwers',
   description = 'Notes on software, systems, and finance tooling.',
-  image = '/img/hero.jpg',
+  image,
   imageAlt,
   type = 'website',
 } = Astro.props;
 
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 // Link previews (Slack, LinkedIn, Mastodon) only accept an absolute URL.
-const imageURL = new URL(image, Astro.site);
+// Default link preview: a 1.91:1 still rendered from the home-page storm
+// shader (prd/0069), so cards are not a crop of the 2.5:1 hero photo.
+const DEFAULT_IMAGE = '/img/og-storm.jpg';
+const DEFAULT_IMAGE_ALT = 'A lantern on a pier in a storm, lightning over the sea, a lighthouse on the horizon.';
+const isDefaultImage = !image;
+const imageURL = new URL(image ?? DEFAULT_IMAGE, Astro.site);
+const imageAltText = imageAlt ?? (isDefaultImage ? DEFAULT_IMAGE_ALT : undefined);
 ---
 <!doctype html>
 <html lang="en">
@@ -69,8 +75,12 @@ const imageURL = new URL(image, Astro.site);
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalURL} />
     <meta property="og:image" content={imageURL} />
-    {imageAlt && <meta property="og:image:alt" content={imageAlt} />}
+    {isDefaultImage && <meta property="og:image:width" content="1200" />}
+    {isDefaultImage && <meta property="og:image:height" content="630" />}
+    {imageAltText && <meta property="og:image:alt" content={imageAltText} />}
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={imageURL} />
+    {imageAltText && <meta name="twitter:image:alt" content={imageAltText} />}
     <Analytics />
   </head>
   <body>
