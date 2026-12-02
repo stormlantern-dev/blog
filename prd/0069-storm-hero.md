@@ -10,7 +10,7 @@ The home page opens on a still photo: a lantern on a pier, a stormy sea, a
 lighthouse on the horizon. This sets that storm in motion. A WebGL layer
 draws the photo itself, with the same teal duotone the static image gets,
 and adds rain falling in a few depth layers, raindrops on the "lens" that
-bend the photo behind them, a faint flicker in the lantern, and now and then
+bend the photo behind them, an animated flame in the lantern, and now and then
 a lightning strike over the sea. The static image stays underneath as the
 fallback, and anyone who asks their system for less motion gets only that.
 
@@ -51,8 +51,14 @@ what happens on devices that cannot run it.
 - The teal duotone is an SVG filter (`#sl-duotone-teal`, in `BaseLayout`):
   luminance through a three-stop table, dark teal → mid teal → warm orange.
   Applying that filter to the canvas would turn lightning (brighter pixels)
-  orange, so the shader does the same mapping itself and adds the lightning
-  light after it, in a cool tint.
+  orange, so the shader does its own grade: the storm stays teal and only
+  what is warm in the photo (the lantern) takes the orange end, and the
+  lightning light is added after it, in a cool tint. The filter itself
+  turned out never to have applied: its `feFunc` elements lacked
+  `type="table"`, so browsers rendered plain greyscale. That is fixed here.
+- **Software WebGL** (SwiftShader, llvmpipe: no GPU, as in VMs and headless
+  browsers) runs the shader on the CPU; in headless Chromium it took about
+  four cores. Such renderers get the static image.
 - **WCAG 2.3.1 (Three Flashes or Below Threshold):** no more than three
   flashes in any one second. A strike here is two pulses within ~0.2 s, then
   a slow fade, at most one strike per 7 s, and the brightness lift is capped
@@ -86,3 +92,4 @@ what happens on devices that cannot run it.
 | R7 | Small and local. | Script on the home page only, < 5 KB gzipped, no dependency; CLS 0. |
 | R8 | Smooth on modest hardware. | Backing store capped at 1.5× device pixels and 2000 px wide; no dropped frames in 10 s at 4× CPU throttling on desktop. |
 | R9 | Fits both themes. | Checked in light and dark. |
+| R10 | No storm without a GPU. | With software WebGL (`failIfMajorPerformanceCaveat`, or a SwiftShader/llvmpipe renderer), the static image shows and the CPU stays idle. |
