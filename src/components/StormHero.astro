@@ -220,8 +220,14 @@ void main() {
     const gl = canvas.getContext('webgl', {
       alpha: false, antialias: false, depth: false, stencil: false,
       powerPreference: 'low-power',
+      // No GPU (software WebGL such as SwiftShader or llvmpipe) would run the
+      // shader on the CPU and burn several cores: keep the static image then.
+      failIfMajorPerformanceCaveat: true,
     });
     if (!gl) return;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+    if (/swiftshader|llvmpipe|softpipe|software/i.test(renderer)) return;
 
     const vs = compile(gl, gl.VERTEX_SHADER, VERT);
     const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG);
