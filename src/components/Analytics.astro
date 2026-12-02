@@ -6,7 +6,7 @@
  * count.js itself skips localhost and private addresses.
  */
 // The site code from goatcounter.com: the part before ".goatcounter.com".
-const GOATCOUNTER_CODE = '';
+const GOATCOUNTER_CODE = 'stormlantern-blog';
 
 const endpoint = GOATCOUNTER_CODE ? `https://${GOATCOUNTER_CODE}.goatcounter.com/count` : '';
 const enabled = import.meta.env.PROD && endpoint !== '';
