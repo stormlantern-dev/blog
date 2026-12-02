@@ -1,0 +1,353 @@
+---
+/**
+ * Home hero with a WebGL storm: rain in depth layers, drops on the "lens"
+ * that refract the photo, a flickering lantern and the occasional lightning
+ * strike. The static <img> stays underneath as the fallback; the canvas only
+ * fades in once WebGL works and the first frame is drawn. See
+ * prd/0069-storm-hero.md.
+ */
+interface Props {
+  src: string;
+  alt: string;
+}
+const { src, alt } = Astro.props;
+---
+<section class="hero" data-storm>
+  <img class="duotone-teal" src={src} alt={alt} aria-hidden="true" />
+  <canvas aria-hidden="true"></canvas>
+  <button class="storm-toggle" type="button" hidden>Pause storm</button>
+</section>
+
+<script>
+  const VERT = `
+attribute vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+  const FRAG = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform float uImgAspect;
+uniform float uTime;
+uniform float uFlash;
+uniform vec3 uBolt; // x on the image, seed, intensity
+
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+// The same three stops as the #sl-duotone-teal SVG filter.
+const vec3 C0 = vec3(0.0235, 0.0941, 0.1020);
+const vec3 C1 = vec3(0.3922, 0.6471, 0.6510);
+const vec3 C2 = vec3(1.0000, 0.6275, 0.3333);
+const vec3 COOL = vec3(0.78, 0.93, 0.95);
+const vec3 PALE = vec3(0.80, 0.93, 0.93);
+const float HORIZON = 0.545; // image uv, y up
+const vec2 LANTERN = vec2(0.37, 0.415);
+const vec2 FLAME_BASE = vec2(0.371, 0.385); // bottom of the wick flame
+const float FLAME_H = 0.05;                 // flame height, image-height units
+
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float noise1(float x) {
+  float i = floor(x);
+  float f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(hash(vec2(i, 0.0)), hash(vec2(i + 1.0, 0.0)), f);
+}
+vec3 duotone(float l) {
+  return l < 0.5 ? mix(C0, C1, l * 2.0) : mix(C1, C2, (l - 0.5) * 2.0);
+}
+// The storm itself stays teal; only what is warm in the photo (the lantern
+// and its glow) takes the orange end of the tritone.
+vec3 grade(vec3 src, float l) {
+  vec3 teal = l < 0.5 ? mix(C0, C1, l * 2.0) : mix(C1, PALE, (l - 0.5) * 2.0);
+  float warm = smoothstep(0.06, 0.25, src.r - src.b);
+  return mix(teal, duotone(l), warm);
+}
+
+// A drop on the lens: xy = offset from its centre (normalised), z = mask.
+vec3 drops(vec2 uv, float t, float scale, float seedOff) {
+  vec2 p = uv * vec2(uRes.x / uRes.y, 1.0) * scale + seedOff;
+  vec2 id = floor(p);
+  vec2 f = fract(p) - 0.5;
+  if (hash(id + 5.0) < 0.45) return vec3(0.0);
+  float n = hash(id);
+  float life = fract(t * (0.05 + 0.05 * n) + n);
+  vec2 c = (vec2(hash(id + 1.3), hash(id + 7.1)) - 0.5) * 0.5;
+  c.y += 0.15 - life * life * 0.5; // heavier drops slide down
+  vec2 d = f - c;
+  d.y *= 1.0 + life * 0.5;
+  float r = 0.09 + 0.08 * hash(id + 3.0);
+  float m = smoothstep(r, r * 0.55, length(d))
+          * smoothstep(1.0, 0.85, life) * smoothstep(0.0, 0.08, life);
+  return vec3(d / r, m);
+}
+
+// Falling streaks; layer 0 is far (thin, slow), 2 is near.
+float streaks(vec2 uv, float t, float layer) {
+  vec2 p = uv * vec2(uRes.x / uRes.y, 1.0);
+  p.x += p.y * 0.18;
+  float cols = 70.0 - layer * 18.0;
+  float col = floor(p.x * cols);
+  float fx = fract(p.x * cols);
+  float speed = (1.6 + layer * 0.9) * (0.8 + 0.4 * hash(vec2(col, layer)));
+  float y = p.y * (2.6 - layer * 0.5) + t * speed + hash(vec2(col, 9.0 + layer)) * 20.0;
+  float cell = floor(y);
+  float fy = fract(y);
+  float on = step(0.84, hash(vec2(col, cell + layer * 31.0)));
+  float x0 = 0.3 + 0.4 * hash(vec2(col, cell));
+  float w = 1.0 - smoothstep(0.0, 0.05 + layer * 0.03, abs(fx - x0));
+  float s = smoothstep(0.0, 0.03, fy) * smoothstep(0.45, 0.0, fy);
+  return on * w * s * (0.5 + layer * 0.25);
+}
+
+float boltX(float y, float x0, float seed) {
+  return x0
+    + (noise1(y * 5.0 + seed) - 0.5) * 0.08
+    + (noise1(y * 23.0 + seed * 3.0) - 0.5) * 0.025
+    + (noise1(y * 70.0 + seed * 7.0) - 0.5) * 0.006;
+}
+// The lantern's wick flame: a teardrop whose edges lick upwards, swaying
+// and changing height. x = body mask, y = hot core.
+vec2 flame(vec2 tuv, float t, float height) {
+  vec2 q = (tuv - FLAME_BASE) * vec2(uImgAspect, 1.0) / FLAME_H;
+  q.x -= (noise1(t * 2.3) - 0.5) * 0.3 * q.y * q.y;
+  float y = q.y / height;
+  if (y < 0.0 || y > 1.0) return vec2(0.0);
+  float w = 1.05 * sqrt(y) * (1.0 - y);
+  w *= 0.85 + 0.3 * noise1(y * 6.0 - t * 9.0);
+  float body = smoothstep(w, w * 0.45, abs(q.x)) * smoothstep(0.0, 0.1, y);
+  float core = smoothstep(w * 0.55, 0.0, abs(q.x)) * smoothstep(0.7, 0.15, y);
+  return vec2(body, core * body);
+}
+
+// Distance to the bolt in image-height units.
+float boltDist(vec2 p, float x0, float seed) {
+  if (p.y < HORIZON) return 1.0;
+  float d = abs(p.x - boltX(p.y, x0, seed)) * uImgAspect;
+  float yb = 0.86 - 0.08 * hash(vec2(seed, 1.0));
+  float len = 0.18;
+  if (p.y < yb && p.y > yb - len) {
+    float dir = hash(vec2(seed, 2.0)) > 0.5 ? 1.0 : -1.0;
+    float xb = boltX(yb, x0, seed) + (yb - p.y) * dir * 0.3
+             + (noise1(p.y * 30.0 + seed * 5.0) - 0.5) * 0.02;
+    float fade = (p.y - (yb - len)) / len;
+    d = min(d, abs(p.x - xb) * uImgAspect / max(fade, 0.05));
+  }
+  return d / max(smoothstep(HORIZON, HORIZON + 0.04, p.y), 0.05);
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float ca = uRes.x / uRes.y;
+  vec2 scale = ca > uImgAspect ? vec2(1.0, uImgAspect / ca) : vec2(ca / uImgAspect, 1.0);
+  vec2 tuv = (uv - 0.5) * scale + 0.5; // object-fit: cover
+
+  vec3 d1 = drops(uv, uTime, 5.0, 0.0);
+  vec3 d2 = drops(uv, uTime * 1.3, 10.0, 17.0);
+  tuv -= (d1.xy * d1.z * 0.018 + d2.xy * d2.z * 0.01) * scale;
+
+  vec3 src = texture2D(uTex, tuv).rgb;
+  float lum = dot(src, LUMA);
+  vec2 ld = (tuv - LANTERN) * vec2(uImgAspect, 1.0);
+  float flameH = 0.85 + 0.15 * noise1(uTime * 7.0);
+  float flicker = 0.55 + 0.45 * (flameH - 0.85) / 0.15 * noise1(uTime * 3.1 + 4.0);
+  lum += exp(-dot(ld, ld) * 90.0) * 0.07 * flicker;
+  vec3 col = grade(src, clamp(lum, 0.0, 1.0));
+
+  vec2 fl = flame(tuv, uTime, flameH);
+  vec2 fq = (tuv - FLAME_BASE - vec2(0.0, FLAME_H * 0.4)) * vec2(uImgAspect, 1.0) / FLAME_H;
+  col += vec3(1.0, 0.85, 0.55) * exp(-dot(fq, fq) * 2.5) * 0.12 * flicker;
+  col = mix(col, vec3(1.0, 0.82, 0.42), fl.x);
+  col = mix(col, vec3(1.0, 0.98, 0.90), fl.y);
+
+  float sky = smoothstep(0.35, 0.9, tuv.y);
+  col = mix(col, COOL, uFlash * (0.12 + 0.23 * sky));
+
+  if (uBolt.z > 0.0) {
+    float d = boltDist(tuv, uBolt.x, uBolt.y);
+    col += vec3(0.85, 0.97, 1.0) * uBolt.z
+         * (smoothstep(0.0025, 0.0, d) * 0.9 + exp(-d * 90.0) * 0.3);
+  }
+
+  col += (d1.z * smoothstep(0.2, 1.0, d1.y) + d2.z * smoothstep(0.2, 1.0, d2.y)) * 0.05;
+
+  float rain = streaks(uv, uTime, 0.0) + streaks(uv, uTime, 1.0) + streaks(uv, uTime, 2.0);
+  col += COOL * rain * (0.16 + 0.3 * uFlash);
+
+  gl_FragColor = vec4(min(col, vec3(1.0)), 1.0);
+}`;
+
+  const STORAGE_KEY = 'sl-storm-paused';
+
+  function compile(gl: WebGLRenderingContext, type: number, source: string) {
+    const shader = gl.createShader(type);
+    if (!shader) return null;
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
+  }
+
+  // Two pulses ~0.2 s apart, then a slow fade: two flashes per strike.
+  function flashAt(a: number) {
+    if (a < 0 || a > 1.2) return 0;
+    const first = a < 0.25 ? 0.55 * Math.exp(-a * 25) : 0;
+    const second = a >= 0.18 ? Math.exp(-(a - 0.18) * 6) : 0;
+    return Math.min(1, first + second);
+  }
+  function boltAt(a: number) {
+    return a >= 0.17 && a < 0.9 ? Math.exp(-(a - 0.18) * 7) : 0;
+  }
+
+  function readPaused() {
+    try { return sessionStorage.getItem(STORAGE_KEY) === '1'; } catch { return false; }
+  }
+  function writePaused(value: boolean) {
+    try { sessionStorage.setItem(STORAGE_KEY, value ? '1' : '0'); } catch { /* storage blocked */ }
+  }
+
+  async function setup(section: HTMLElement) {
+    const img = section.querySelector('img')!;
+    const canvas = section.querySelector('canvas')!;
+    const toggle = section.querySelector<HTMLButtonElement>('.storm-toggle')!;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+    const gl = canvas.getContext('webgl', {
+      alpha: false, antialias: false, depth: false, stencil: false,
+      powerPreference: 'low-power',
+      // No GPU (software WebGL such as SwiftShader or llvmpipe) would run the
+      // shader on the CPU and burn several cores: keep the static image then.
+      failIfMajorPerformanceCaveat: true,
+    });
+    if (!gl) return;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+    if (/swiftshader|llvmpipe|softpipe|software/i.test(renderer)) return;
+
+    const vs = compile(gl, gl.VERTEX_SHADER, VERT);
+    const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG);
+    if (!vs || !fs) return;
+    const program = gl.createProgram()!;
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+    gl.useProgram(program);
+
+    try { await img.decode(); } catch { return; }
+    if (!img.naturalWidth || img.naturalWidth > gl.getParameter(gl.MAX_TEXTURE_SIZE)) return;
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const aPos = gl.getAttribLocation(program, 'aPos');
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+
+    const u = (name: string) => gl.getUniformLocation(program, name);
+    const uRes = u('uRes'), uTime = u('uTime'), uFlash = u('uFlash'), uBolt = u('uBolt');
+    gl.uniform1i(u('uTex'), 0);
+    gl.uniform1f(u('uImgAspect'), img.naturalWidth / img.naturalHeight);
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const w = Math.min(Math.round(canvas.clientWidth * dpr), 2000);
+      const h = Math.round(w * canvas.clientHeight / Math.max(canvas.clientWidth, 1));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        gl.viewport(0, 0, w, h);
+      }
+      gl.uniform2f(uRes, w, h);
+    };
+    new ResizeObserver(resize).observe(canvas);
+    resize();
+
+    // The clock only runs while the storm is visible, so nothing piles up
+    // (and no strike fires the moment it comes back).
+    let sim = 0;
+    let last = 0;
+    let nextStrike = 3 + Math.random() * 3;
+    let strike = { start: -10, x: 0.6, seed: 0 };
+    let frame = 0;
+    let visible = true;
+    let paused = readPaused();
+    let lost = false;
+    let hold: number | null = null;
+    if (import.meta.env.DEV) {
+      // Dev-only hooks for checking lightning by hand; stripped from builds.
+      (window as any).__storm = {
+        strike: () => { nextStrike = sim; },
+        hold: (age: number | null, x = 0.62, seed = 42) => {
+          hold = age;
+          if (age !== null) strike = { start: sim, x, seed };
+        },
+      };
+    }
+
+    const draw = (now: number) => {
+      frame = requestAnimationFrame(draw);
+      // Cap at ~30 fps: rain reads as smooth and the GPU does half the work.
+      // The 4 ms slack keeps 60 Hz displays at every second frame, not every third.
+      if (last && now - last < 1000 / 30 - 4) return;
+      const dt = last ? Math.min((now - last) / 1000, 0.1) : 0;
+      last = now;
+      sim += dt;
+      if (sim >= nextStrike) {
+        strike = { start: sim, x: 0.45 + Math.random() * 0.45, seed: Math.random() * 100 };
+        nextStrike = sim + 7 + Math.random() * 9;
+      }
+      const a = hold ?? sim - strike.start;
+      gl.uniform1f(uTime, sim % 1000);
+      gl.uniform1f(uFlash, flashAt(a));
+      gl.uniform3f(uBolt, strike.x, strike.seed, boltAt(a));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      section.classList.add('storm-on');
+    };
+
+    const update = () => {
+      const run = !lost && !reduce.matches && !paused && visible && !document.hidden;
+      toggle.hidden = lost || reduce.matches;
+      toggle.textContent = paused ? 'Play storm' : 'Pause storm';
+      if (lost || reduce.matches || paused) section.classList.remove('storm-on');
+      if (run && !frame) {
+        last = 0;
+        frame = requestAnimationFrame(draw);
+      } else if (!run && frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+    };
+
+    toggle.addEventListener('click', () => {
+      paused = !paused;
+      writePaused(paused);
+      update();
+    });
+    canvas.addEventListener('webglcontextlost', () => { lost = true; update(); });
+    reduce.addEventListener('change', update);
+    document.addEventListener('visibilitychange', update);
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      update();
+    }).observe(section);
+    update();
+  }
+
+  const section = document.querySelector<HTMLElement>('.hero[data-storm]');
+  if (section) setup(section);
+</script>

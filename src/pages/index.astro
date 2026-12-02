@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PostCard from '../components/PostCard.astro';
+import StormHero from '../components/StormHero.astro';
 import { getPublishedPosts } from '../lib/posts';
 
 const posts = await getPublishedPosts();
@@ -9,9 +10,7 @@ const heroSrc = '/img/hero.jpg';
 const heroAlt = 'A lantern glow against a stormy sea — Stormlantern.';
 ---
 <BaseLayout title="Dirk Louwers">
-  <section class="hero" aria-hidden="true">
-    <img class="duotone-teal" src={heroSrc} alt={heroAlt} />
-  </section>
+  <StormHero src={heroSrc} alt={heroAlt} />
 
   <div class="container">
     <section class="lede">
