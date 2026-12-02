@@ -6,27 +6,6 @@ tags: [ux, llm]
 draft: false
 ---
 
-<!--
-DRAFT. Prose rules, from the blog-post skill:
-- Reader: UX designers and product people, as in part one; engineers too,
-  but they are not assumed. Explain every term the first time, in one plain
-  sentence, or do not use it. No code.
-- No issue numbers, internal file names, paths or resource names, and no
-  identifiers in prose (no snake_case tool names).
-- Nothing about holdings, amounts or the author's portfolio. Examples use the
-  demo portfolio.
-- For every mechanism: what proves what, and what happens when it fails.
-- Vendor-neutral where the idea is the subject.
-- The author is the only user.
-Outline: agreed in chat, 2026-11-07; audience changed to part one's on
-2026-11-08. Sections:
-1 letting a model change settings; 2 what the model may ask for; 3 only my
-click saves; 4 one sentence; 5 nothing written by anyone else; 6 keep only
-what led to a change; 7 what the instructions could not do; 8 testing;
-9 what is not done.
-Recordings: scripts/recordings/nobody-sets-up-alerts-part-2.mjs.
--->
-
 [Part one](/posts/2026-11-23-nobody-sets-up-alerts/) was about an alert system in my investing app that never sent an alert, because setting one up meant filling in a form in the system's own terms, and nobody did. What fixed it was a conversation: you say what you want to know, the app drafts the alert, and nothing happens until you confirm it. Google Home and Slack's Workflow Builder settled on the same three steps: the model drafts, you check, a separate step makes it real.
 
 This post is about that last step: what it takes to let a language model change your settings without letting it save anything.

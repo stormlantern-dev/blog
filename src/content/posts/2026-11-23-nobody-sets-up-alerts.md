@@ -23,7 +23,7 @@ In September I looked at the production database. The hourly job had run more th
 
 Nothing was broken. The only way to set up an alert was a form on an admin page that asked for a rule type, a holding, a threshold and a time window, in the vocabulary of the code. I had written that form myself, and I had never filled it in.
 
-This post is about why that happens, what research says about it (less than the folklore claims), and what changed when setting up an alert became a conversation. Part two, out on 30 November, is about the engineering: how a chat can change a configuration without ever being allowed to write it.
+This post is about why that happens, what research says about it (less than the folklore claims), and what changed when setting up an alert became a conversation. [Part two](/posts/2026-12-02-nobody-sets-up-alerts-part-2/) is about the engineering: how a chat can change a configuration without ever being allowed to write it.
 
 # Do people really never change their settings?
 
