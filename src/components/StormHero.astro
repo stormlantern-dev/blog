@@ -301,6 +301,9 @@ void main() {
 
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
+      // Cap at ~30 fps: rain reads as smooth and the GPU does half the work.
+      // The 4 ms slack keeps 60 Hz displays at every second frame, not every third.
+      if (last && now - last < 1000 / 30 - 4) return;
       const dt = last ? Math.min((now - last) / 1000, 0.1) : 0;
       last = now;
       sim += dt;
