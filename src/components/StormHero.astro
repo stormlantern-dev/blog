@@ -45,6 +45,8 @@ const vec3 COOL = vec3(0.78, 0.93, 0.95);
 const vec3 PALE = vec3(0.80, 0.93, 0.93);
 const float HORIZON = 0.545; // image uv, y up
 const vec2 LANTERN = vec2(0.37, 0.415);
+const vec2 FLAME_BASE = vec2(0.371, 0.385); // bottom of the wick flame
+const float FLAME_H = 0.05;                 // flame height, image-height units
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -110,6 +112,20 @@ float boltX(float y, float x0, float seed) {
     + (noise1(y * 23.0 + seed * 3.0) - 0.5) * 0.025
     + (noise1(y * 70.0 + seed * 7.0) - 0.5) * 0.006;
 }
+// The lantern's wick flame: a teardrop whose edges lick upwards, swaying
+// and changing height. x = body mask, y = hot core.
+vec2 flame(vec2 tuv, float t, float height) {
+  vec2 q = (tuv - FLAME_BASE) * vec2(uImgAspect, 1.0) / FLAME_H;
+  q.x -= (noise1(t * 2.3) - 0.5) * 0.3 * q.y * q.y;
+  float y = q.y / height;
+  if (y < 0.0 || y > 1.0) return vec2(0.0);
+  float w = 1.05 * sqrt(y) * (1.0 - y);
+  w *= 0.85 + 0.3 * noise1(y * 6.0 - t * 9.0);
+  float body = smoothstep(w, w * 0.45, abs(q.x)) * smoothstep(0.0, 0.1, y);
+  float core = smoothstep(w * 0.55, 0.0, abs(q.x)) * smoothstep(0.7, 0.15, y);
+  return vec2(body, core * body);
+}
+
 // Distance to the bolt in image-height units.
 float boltDist(vec2 p, float x0, float seed) {
   if (p.y < HORIZON) return 1.0;
@@ -139,9 +155,16 @@ void main() {
   vec3 src = texture2D(uTex, tuv).rgb;
   float lum = dot(src, LUMA);
   vec2 ld = (tuv - LANTERN) * vec2(uImgAspect, 1.0);
-  float flicker = 0.6 + 0.4 * noise1(uTime * 9.0) * noise1(uTime * 3.1 + 4.0);
+  float flameH = 0.85 + 0.15 * noise1(uTime * 7.0);
+  float flicker = 0.55 + 0.45 * (flameH - 0.85) / 0.15 * noise1(uTime * 3.1 + 4.0);
   lum += exp(-dot(ld, ld) * 90.0) * 0.07 * flicker;
   vec3 col = grade(src, clamp(lum, 0.0, 1.0));
+
+  vec2 fl = flame(tuv, uTime, flameH);
+  vec2 fq = (tuv - FLAME_BASE - vec2(0.0, FLAME_H * 0.4)) * vec2(uImgAspect, 1.0) / FLAME_H;
+  col += vec3(1.0, 0.6, 0.25) * exp(-dot(fq, fq) * 2.5) * 0.12 * flicker;
+  col = mix(col, vec3(1.0, 0.55, 0.15), fl.x);
+  col = mix(col, vec3(1.0, 0.93, 0.72), fl.y);
 
   float sky = smoothstep(0.35, 0.9, tuv.y);
   col = mix(col, COOL, uFlash * (0.12 + 0.23 * sky));
