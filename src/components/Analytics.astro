@@ -1,0 +1,24 @@
+---
+/**
+ * Cookieless page counts with hosted GoatCounter (prd/0071-goatcounter-analytics.md).
+ * Only in production builds, and only when the browser does not send Do Not
+ * Track or Global Privacy Control: then the script is not even requested.
+ * count.js itself skips localhost and private addresses.
+ */
+// The site code from goatcounter.com: the part before ".goatcounter.com".
+const GOATCOUNTER_CODE = 'stormlantern-blog';
+
+const endpoint = GOATCOUNTER_CODE ? `https://${GOATCOUNTER_CODE}.goatcounter.com/count` : '';
+const enabled = import.meta.env.PROD && endpoint !== '';
+---
+{enabled && (
+  <script is:inline define:vars={{ endpoint }}>
+    if (!(navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true)) {
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://gc.zgo.at/count.js';
+      s.dataset.goatcounter = endpoint;
+      document.head.appendChild(s);
+    }
+  </script>
+)}
