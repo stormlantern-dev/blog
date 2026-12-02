@@ -1,0 +1,22 @@
+direction: down
+
+tool: "Propose a new alert\n(nothing is created until the user confirms)" {
+  grid-rows: 2
+  grid-columns: 3
+  grid-gap: 16
+  what: "What to watch\na move, a share,\na price, news"
+  holding: "Which holding\none I hold,\nor all of them"
+  much: "How much\na percentage;\n8 means 8%"
+  important: "How important\n1 to 10,\nusually 7"
+  price: "Price and direction\nonly for a\nprice alert"
+  name: "Name\na few words"
+}
+
+check: "The app checks it"
+
+reply: "\"Proposed. Nothing has changed,\nand nothing will until they confirm.\""
+
+tool -> check
+check -> reply: "back to the model" {
+  style.stroke-dash: 4
+}
