@@ -4,6 +4,8 @@ date: 2026-12-02
 summary: "How a chat can change an app's alerts without ever being allowed to save them: a short list of things it may ask for, a confirm only a person can press, and nothing in its view that someone else wrote."
 tags: [ux, llm]
 draft: false
+cover: /img/posts/nobody-sets-up-alerts-part-2/cover.png
+coverAlt: "Isometric illustration on a dark navy grid. On the left, a glowing teal speech bubble next to a translucent card with a dashed outline. Teal traces run from them into an upright pane of frosted glass in the centre. In front of the glass sits one coral push button, and past it coral traces lead to a solid grey card on a stand and an orange bell glowing on a pedestal."
 ---
 
 [Part one](/posts/2026-11-23-nobody-sets-up-alerts/) was about an alert system in my investing app that never sent an alert, because setting one up meant filling in a form in the system's own terms, and nobody did. What fixed it was a conversation: you say what you want to know, the app drafts the alert, and nothing happens until you confirm it. Google Home and Slack's Workflow Builder settled on the same three steps: the model drafts, you check, a separate step makes it real.
