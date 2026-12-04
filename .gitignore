@@ -7,3 +7,6 @@ dist/
 .idea
 .DS_Store
 .playwright-mcp/
+
+# Lesson sites, downloaded by scripts/fetch-lessons.mjs from lessons.json
+public/lessons/

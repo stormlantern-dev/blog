@@ -12,7 +12,8 @@
     "preview": "astro preview",
     "astro": "astro",
     "render:diagrams": "node scripts/render-diagrams.mjs",
-    "test": "node --test 'plugins/*.test.mjs'"
+    "test": "node --test 'plugins/*.test.mjs'",
+    "fetch:lessons": "node scripts/fetch-lessons.mjs"
   },
   "dependencies": {
     "@astrojs/mdx": "^5.0.4",
