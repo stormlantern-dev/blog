@@ -75,6 +75,13 @@ jobs:
       - name: Unit tests
         run: node --test 'plugins/*.test.mjs'
 
+      # Interactive lessons (blog.stormlantern.nl/lessons/<name>/) are built
+      # and released in their own repositories. This downloads the release
+      # pinned in lessons.json into public/lessons/, and fails the deploy if
+      # the archive does not match the pinned SHA-256.
+      - name: Fetch lessons
+        run: node scripts/fetch-lessons.mjs
+
       - name: Build
         # `bun run build` hangs in CI when remark plugins use
         # worker_threads (our remark-d2 plugin loads @terrastruct/d2's
