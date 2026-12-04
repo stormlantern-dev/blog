@@ -1,8 +1,8 @@
 {
   "nushell": {
     "repo": "stormlantern-dev/nushell-course",
-    "tag": "v0.1.2",
+    "tag": "v0.1.3",
     "asset": "nushell-course-site.tar.gz",
-    "sha256": "521fbf8e3eb4aec97e04807f210894c0bff8137da57f8b688ae1f8e9a665743b"
+    "sha256": "0a89bf278ece8a336c193e5e51c2433d01a7e7c1858d06f2eadd987d513f42e3"
   }
 }
