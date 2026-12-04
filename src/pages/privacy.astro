@@ -4,7 +4,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 <BaseLayout title="Privacy — Dirk Louwers" description="What this blog collects, and what it does not.">
   <article class="container privacy">
     <h1>Privacy</h1>
-    <p class="updated">Last updated 2 December 2026.</p>
+    <p class="updated">Last updated 4 December 2026.</p>
 
     <p>
       This is the personal blog of Dirk Louwers, in the Netherlands. In short:
@@ -61,8 +61,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <ul>
       <li><code>sl-theme</code> (localStorage): your light or dark choice, only after you pick one.</li>
       <li><code>sl-storm-paused</code> (sessionStorage, gone when you close the tab): only after you pause the storm on the home page.</li>
+      <li><code>lessons/nushell/progress</code> (localStorage): in the <a href="/lessons/nushell/">Nushell course</a>, which lessons you passed and which one you are on, so a reload does not start you over. It holds lesson numbers only, not what you type. <code>lesson reset</code> in the course clears it.</li>
     </ul>
-    <p>Neither leaves your browser.</p>
+    <p>None of these leaves your browser. The course runs entirely in your tab and sends nothing anywhere.</p>
 
     <h2>Questions</h2>
     <p>
