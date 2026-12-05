@@ -59,6 +59,12 @@ float noise1(float x) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(hash(vec2(i, 0.0)), hash(vec2(i + 1.0, 0.0)), f);
 }
+// smoothstep(a, b, x) with a > b: 1 up to b, 0 from a. GLSL leaves
+// smoothstep undefined unless edge0 < edge1, and some mobile drivers take
+// that literally, so falling edges are spelled out.
+float smoothdown(float a, float b, float x) {
+  return 1.0 - smoothstep(b, a, x);
+}
 vec3 duotone(float l) {
   return l < 0.5 ? mix(C0, C1, l * 2.0) : mix(C1, C2, (l - 0.5) * 2.0);
 }
@@ -83,8 +89,8 @@ vec3 drops(vec2 uv, float t, float scale, float seedOff) {
   vec2 d = f - c;
   d.y *= 1.0 + life * 0.5;
   float r = 0.09 + 0.08 * hash(id + 3.0);
-  float m = smoothstep(r, r * 0.55, length(d))
-          * smoothstep(1.0, 0.85, life) * smoothstep(0.0, 0.08, life);
+  float m = smoothdown(r, r * 0.55, length(d))
+          * smoothdown(1.0, 0.85, life) * smoothstep(0.0, 0.08, life);
   return vec3(d / r, m);
 }
 
@@ -102,7 +108,7 @@ float streaks(vec2 uv, float t, float layer) {
   float on = step(0.84, hash(vec2(col, cell + layer * 31.0)));
   float x0 = 0.3 + 0.4 * hash(vec2(col, cell));
   float w = 1.0 - smoothstep(0.0, 0.05 + layer * 0.03, abs(fx - x0));
-  float s = smoothstep(0.0, 0.03, fy) * smoothstep(0.45, 0.0, fy);
+  float s = smoothstep(0.0, 0.03, fy) * smoothdown(0.45, 0.0, fy);
   return on * w * s * (0.5 + layer * 0.25);
 }
 
@@ -119,16 +125,17 @@ vec2 flame(vec2 tuv, float t, float height) {
   q.x -= (noise1(t * 2.3) - 0.5) * 0.3 * q.y * q.y;
   float y = q.y / height;
   if (y < 0.0 || y > 1.0) return vec2(0.0);
-  float w = 1.05 * sqrt(y) * (1.0 - y);
+  float w = max(1.05 * sqrt(y) * (1.0 - y), 1e-3);
   w *= 0.85 + 0.3 * noise1(y * 6.0 - t * 9.0);
-  float body = smoothstep(w, w * 0.45, abs(q.x)) * smoothstep(0.0, 0.1, y);
-  float core = smoothstep(w * 0.55, 0.0, abs(q.x)) * smoothstep(0.7, 0.15, y);
+  float body = smoothdown(w, w * 0.45, abs(q.x)) * smoothstep(0.0, 0.1, y);
+  float core = smoothdown(w * 0.55, 0.0, abs(q.x)) * smoothdown(0.7, 0.15, y);
   return vec2(body, core * body);
 }
 
-// Distance to the bolt in image-height units.
+// Distance to the bolt in image-height units; only meaningful above the
+// horizon (the caller masks the rest). No early return: some mobile
+// compilers mangle the value of an early return in an inlined function.
 float boltDist(vec2 p, float x0, float seed) {
-  if (p.y < HORIZON) return 1.0;
   float d = abs(p.x - boltX(p.y, x0, seed)) * uImgAspect;
   float yb = 0.86 - 0.08 * hash(vec2(seed, 1.0));
   float len = 0.18;
@@ -171,8 +178,8 @@ void main() {
 
   if (uBolt.z > 0.0) {
     float d = boltDist(tuv, uBolt.x, uBolt.y);
-    col += vec3(0.85, 0.97, 1.0) * uBolt.z
-         * (smoothstep(0.0025, 0.0, d) * 0.9 + exp(-d * 90.0) * 0.3);
+    col += vec3(0.85, 0.97, 1.0) * uBolt.z * step(HORIZON, tuv.y)
+         * (smoothdown(0.0025, 0.0, d) * 0.9 + exp(-min(d, 1.0) * 90.0) * 0.3);
   }
 
   col += (d1.z * smoothstep(0.2, 1.0, d1.y) + d2.z * smoothstep(0.2, 1.0, d2.y)) * 0.05;
