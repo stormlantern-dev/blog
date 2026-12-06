@@ -15,7 +15,8 @@ const isActive = (href: string) => {
     <nav>
       <a href="/" class:list={['nav-link', { active: isActive('/') }]}>Home</a>
       <a href="/tags/" class:list={['nav-link', { active: isActive('/tags/') }]}>Tags</a>
-      <a href="/rss.xml" class="nav-link">RSS</a>
+      <a href="/learning/" class:list={['nav-link', { active: isActive('/learning/') }]}>Learning</a>
+      <a href="/rss.xml" class="nav-link rss">RSS</a>
       <a href="https://stormlantern.nl/" class="nav-link">Projects</a>
       <sl-theme-toggle></sl-theme-toggle>
     </nav>
@@ -70,5 +71,11 @@ const isActive = (href: string) => {
      button keeps "Theme: …" as its accessible name. */
   @media (max-width: 480px) {
     sl-theme-toggle::part(label) { display: none; }
+  }
+  /* With Learning in the nav the links squeeze the lockup on a phone. RSS
+     is also in the footer, so the header drops it there. */
+  @media (max-width: 480px) {
+    nav { gap: var(--sl-space-3); }
+    .nav-link.rss { display: none; }
   }
 </style>

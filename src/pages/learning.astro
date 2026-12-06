@@ -1,0 +1,88 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import lessons from '../../lessons.json';
+
+// A course links only once its site is pinned in lessons.json: until then
+// /lessons/<id>/ does not exist on the blog, and the card says so instead.
+const pinned = new Set(Object.keys(lessons));
+
+const courses = [
+  {
+    id: 'nushell',
+    title: 'Nushell',
+    summary:
+      'Learn Nushell in a real terminal: pipelines over structured data, ' +
+      'with a check after every step.',
+  },
+  {
+    id: 'go',
+    title: 'Go',
+    summary:
+      'Learn Go with an editor and the real Go toolchain: go run, go test ' +
+      'and code completion from gopls.',
+  },
+].map((c) => ({ ...c, href: `/lessons/${c.id}/`, available: pinned.has(c.id) }));
+---
+<BaseLayout
+  title="Learning — Dirk Louwers"
+  description="Interactive courses that run entirely in your browser tab. No install, no server."
+>
+  <div class="container">
+    <h1>Learning</h1>
+    <p class="intro">
+      Interactive courses that run entirely in your browser tab: a real
+      Linux and the real tools, compiled to WebAssembly. No install, no
+      account, and nothing you type leaves the tab. They need a recent
+      browser (Chrome or Edge 137+, Firefox 153+, Safari 27+).
+    </p>
+    <ul class="courses">
+      {courses.map((c) => (
+        <li class:list={['course', { soon: !c.available }]}>
+          {c.available
+            ? <h2><a href={c.href}>{c.title}</a></h2>
+            : <h2>{c.title} <span class="badge">coming soon</span></h2>}
+          <p>{c.summary}</p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</BaseLayout>
+
+<style>
+  .container h1 {
+    font-family: var(--sl-font-family-display);
+    font-size: var(--sl-font-size-2xl);
+    font-weight: var(--sl-font-weight-bold);
+    color: var(--sl-color-ink);
+    margin: var(--sl-space-8) 0 var(--sl-space-4);
+  }
+  .intro { color: var(--sl-color-body); margin: 0 0 var(--sl-space-6); }
+  .courses {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: var(--sl-space-4);
+  }
+  .course {
+    border: 1px solid var(--sl-color-line);
+    border-radius: var(--sl-radius-md);
+    padding: var(--sl-space-4);
+    background: var(--sl-color-surface);
+  }
+  .course h2 {
+    font-family: var(--sl-font-family-display);
+    font-size: var(--sl-font-size-lg);
+    margin: 0 0 var(--sl-space-2);
+    color: var(--sl-color-ink);
+  }
+  .course h2 a { color: inherit; }
+  .course p { margin: 0; color: var(--sl-color-body); }
+  .course.soon { opacity: 0.7; }
+  .badge {
+    font-size: var(--sl-font-size-sm);
+    font-weight: normal;
+    color: var(--sl-color-muted);
+    margin-left: var(--sl-space-2);
+  }
+</style>
