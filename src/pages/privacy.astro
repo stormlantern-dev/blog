@@ -4,7 +4,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 <BaseLayout title="Privacy — Dirk Louwers" description="What this blog collects, and what it does not.">
   <article class="container privacy">
     <h1>Privacy</h1>
-    <p class="updated">Last updated 4 December 2026.</p>
+    <p class="updated">Last updated 7 December 2026.</p>
 
     <p>
       This is the personal blog of Dirk Louwers, in the Netherlands. In short:
@@ -61,9 +61,15 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <ul>
       <li><code>sl-theme</code> (localStorage): your light or dark choice, only after you pick one.</li>
       <li><code>sl-storm-paused</code> (sessionStorage, gone when you close the tab): only after you pause the storm on the home page.</li>
-      <li><code>lessons/nushell/progress</code> (localStorage): in the <a href="/lessons/nushell/">Nushell course</a>, which lessons you passed and which one you are on, so a reload does not start you over. It holds lesson numbers only, not what you type. <code>lesson reset</code> in the course clears it.</li>
+      <li><code>lessons/nushell/progress</code> and <code>lessons/go/progress</code> (localStorage): in the <a href="/lessons/nushell/">Nushell</a> and <a href="/lessons/go/">Go</a> courses, which lessons you passed and which one you are on, so a reload does not start you over. They hold lesson numbers only, not what you type. <code>lesson reset</code> in a course clears its progress.</li>
+      <li><code>lessons/go/files</code> (localStorage): in the Go course, the files you edit in its editor, so a reload keeps your code.</li>
+      <li><code>course-files-v1</code> (Cache Storage, kept by each course's Service Worker): the course's own program files and Linux image, so a return visit does not download them again. It holds nothing about you.</li>
     </ul>
-    <p>None of these leaves your browser. The course runs entirely in your tab and sends nothing anywhere.</p>
+    <p>
+      None of these leaves your browser. The courses run entirely in your tab:
+      what you type and run there is never sent anywhere. Opening a course
+      counts one page view, like any other page on the site.
+    </p>
 
     <h2>Questions</h2>
     <p>

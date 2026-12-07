@@ -1,14 +1,14 @@
 {
   "nushell": {
     "repo": "stormlantern-dev/tech-course",
-    "tag": "v0.2.1",
+    "tag": "v0.2.3",
     "asset": "nushell-course-site.tar.gz",
-    "sha256": "7cb7a92cce38a6875bbba3fca55227f59e5e4c735f3af26398c8722bfcf44c66"
+    "sha256": "f7618cddee670935b32ced43f276acd5439ddd0a98eeaaf13ceb566870981c7d"
   },
   "go": {
     "repo": "stormlantern-dev/tech-course",
-    "tag": "v0.2.1",
+    "tag": "v0.2.3",
     "asset": "go-course-site.tar.gz",
-    "sha256": "6cba1a62426351064f9d45d07f351b5aefa96bf4e314fae8e4c778c06715eda5"
+    "sha256": "a25574a1e93fe0775a45ff348a1c2cf12854a2e666c0a4863ff91e3c7048f636"
   }
 }
