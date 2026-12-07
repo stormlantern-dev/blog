@@ -5,6 +5,16 @@
  * Track or Global Privacy Control: then the script is not even requested.
  * count.js itself skips localhost and private addresses.
  */
+interface Props {
+  /**
+   * Count the page as "404" + the requested path, not under its canonical
+   * link (which on the 404 page is always /404/), so each broken URL shows.
+   */
+  notFound?: boolean;
+}
+
+const { notFound = false } = Astro.props;
+
 // The site code from goatcounter.com: the part before ".goatcounter.com".
 const GOATCOUNTER_CODE = 'stormlantern-blog';
 
@@ -12,8 +22,9 @@ const endpoint = GOATCOUNTER_CODE ? `https://${GOATCOUNTER_CODE}.goatcounter.com
 const enabled = import.meta.env.PROD && endpoint !== '';
 ---
 {enabled && (
-  <script is:inline define:vars={{ endpoint }}>
+  <script is:inline define:vars={{ endpoint, notFound }}>
     if (!(navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true)) {
+      if (notFound) window.goatcounter = { path: function () { return '404' + location.pathname; } };
       var s = document.createElement('script');
       s.async = true;
       s.src = 'https://gc.zgo.at/count.js';
