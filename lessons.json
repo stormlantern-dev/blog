@@ -10,5 +10,11 @@
     "tag": "v0.2.3",
     "asset": "go-course-site.tar.gz",
     "sha256": "a25574a1e93fe0775a45ff348a1c2cf12854a2e666c0a4863ff91e3c7048f636"
+  },
+  "rust": {
+    "repo": "stormlantern-dev/tech-course",
+    "tag": "v0.3.0",
+    "asset": "rust-course-site.tar.gz",
+    "sha256": "e479f2a691d77751eb381658d53d9f1a61a5b21495839ce312553bfd86f07c89"
   }
 }
