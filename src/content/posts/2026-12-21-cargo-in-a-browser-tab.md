@@ -18,7 +18,7 @@ DRAFT. Prose rules while writing:
 
 The [Rust course](/lessons/rust/) on this blog has a terminal. Type `cargo run` and a real `rustc` compiles your code, links it and runs it; `cargo test`, `cargo clippy` and `rustfmt` work the same way. No server does any of that. It all happens in the tab.
 
-It is not an emulator. JSLinux and v86 emulate an x86 processor in JavaScript and boot an ordinary Linux on it, so every guest instruction is interpreted or translated at run time. Here the kernel and the programs are both WebAssembly, compiled to machine code by the browser's own wasm compiler. What makes that work is about fourteen hundred lines of TypeScript between two projects that were never meant for each other. This post is about that piece, which I called wali-runtime: what each part of it solves, how, and where it stops.
+It is not an emulator. JSLinux and v86 emulate an x86 processor in JavaScript and boot an ordinary Linux on it, so every guest instruction is interpreted or translated at run time. Here the kernel and the programs are both WebAssembly, compiled to machine code by the browser's own wasm compiler. What makes that work is about fourteen hundred lines of TypeScript between two projects that were never meant for each other. This post is about that piece, the runtime in between: what each part of it solves, how, and where it stops.
 
 I assume you know what a system call, a process and `mmap` are, and roughly what WebAssembly is: a portable bytecode whose program sees one flat array of bytes as its memory, which browsers compile to machine code. Nothing more.
 
@@ -34,4 +34,38 @@ Two existing projects each solve one half.
 
 **Why not WASI.** WASI is the better-known system interface for wasm, but it is built around handing a module only the files and sockets it was given, and it has no processes: no fork, no exec, no signals. Threads are an [early-stage proposal](https://github.com/WebAssembly/WASI/blob/main/docs/Proposals.md). cargo cannot do its job without starting rustc.
 
-**The gap.** A WALI program expects a host that behaves like 64-bit x86 Linux. The wasm kernel speaks its own 32-bit interface and expects programs built against its own C library. wali-runtime sits in between: it runs WALI modules as ordinary processes of the wasm kernel, and translates every call they make. The toolchain stays on an upstream Rust target, and the kernel stays unmodified. Everything that does not fit is in the runtime, and the rest of this post is about what that turned out to be.
+**The gap.** A WALI program expects a host that behaves like 64-bit x86 Linux. The wasm kernel speaks its own 32-bit interface and expects programs built against its own C library. The runtime sits in between: it runs WALI modules as ordinary processes of the wasm kernel, and translates every call they make. The toolchain stays on an upstream Rust target, and the kernel stays unmodified. Everything that does not fit is in the runtime, and the rest of this post is about what that turned out to be.
+
+# The machine
+
+**The problem.** Linux assumes processors that run at the same time, share memory, and can stop and wait: a task that has nothing to do sleeps until something wakes it. JavaScript in a page has none of that. The page runs on one thread, its event loop, which must never block. Web Workers add threads, but each one has its own memory and talks to the others only through messages.
+
+The JavaScript half of tombl's project bridges this, and the runtime builds on it unchanged, apart from a few small hooks that come up later.
+
+**One kernel, many workers.** The kernel is one wasm module, and its memory is one *shared* wasm memory: a `SharedArrayBuffer`, the browser's kind of memory that several workers can see at once. Every kernel task gets a Web Worker of its own. That worker instantiates the same kernel module over that same memory, so all of them run one kernel, and the kernel's data structures are the same bytes for each.
+
+A task does not run whenever its worker likes. The kernel is configured with a number of logical CPUs, and a CPU is a token. When the scheduler switches from task A to task B, A's worker hands its CPU to B by writing B's state word in shared memory and waking B's worker. Then A's worker blocks on its own state word until it gets a CPU back:
+
+```c
+/* the kernel's context switch, trimmed */
+atomic_cmpxchg(&to_info->running_cpu, other_cpu, cpu);      /* give B the CPU */
+__builtin_wasm_memory_atomic_notify(&to_info->running_cpu.counter, 1);
+for (;;) {                                                  /* A sleeps */
+	if (atomic_read(&from_info->running_cpu) >= 0) break;
+	__builtin_wasm_memory_atomic_wait32(&from_info->running_cpu.counter,
+					    WASM_CPU_PARKED, -1);
+}
+```
+
+Those two builtins are WebAssembly's own atomic wait and notify, the same operation JavaScript has as `Atomics.wait`. A worker may block on them; the page's main thread may not. So the main thread only starts the kernel, and raises the interrupts for the devices described below. Every task runs in a worker. The course machine has one logical CPU, so one task runs at a time, the way a single-core machine works.
+
+**The devices are in the page.** The kernel's disks, console and random-number source are virtio devices, the standard interface that virtual machines use for their hardware. Here the other side of each device is JavaScript in the page: the console is the terminal you type in, a block device holds the toolchain, a file-system share holds the course files, and the entropy device reads from the browser's random-number generator.
+
+The diagram shows how the parts fit together.
+
+<figure class="d2-diagram" role="img" aria-label="The page holds the terminal and the virtio devices, connected to the shared kernel memory. Two Web Workers, for cargo and for rustc, each hold the kernel and the program; both kernels use the one kernel memory, and each program has a memory of its own.">
+  <img src="/img/diagrams/cargo-in-a-browser-tab-machine.svg" alt="" />
+  <figcaption>Every worker runs the same kernel over the same kernel memory. A worker that runs a process also holds the program, with that process's own memory beside it.</figcaption>
+</figure>
+
+**Where it stops: cross-origin isolation.** Browsers give a page `SharedArrayBuffer` only when it is *cross-origin isolated*: its server sends two headers, `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, which promise that nothing from another site is loaded into the page without consent. This is a defence against Spectre-style timing attacks, which shared memory makes easier ([MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer#security_requirements)). This blog is static files on GitHub Pages, which cannot set headers. So the course page registers a service worker, the browser's programmable proxy for a site, which adds the two headers to every response, and reloads once. If that fails, the page has no shared memory and the machine cannot start. There is no fallback that would run a kernel without one.

@@ -1,0 +1,26 @@
+direction: down
+
+page: "The page (main thread)" {
+  dev: "Terminal,\nvirtio devices"
+}
+
+kmem: "Kernel memory (shared)" {
+  shape: cylinder
+}
+
+w1: "Worker: cargo" {
+  k: "kernel"
+  u: "cargo"
+  m: "cargo's\nmemory" {shape: cylinder}
+  u -> m
+}
+w2: "Worker: rustc" {
+  k: "kernel"
+  u: "rustc"
+  m: "rustc's\nmemory" {shape: cylinder}
+  u -> m
+}
+
+page.dev <-> kmem: "virtqueues"
+kmem <-> w1.k
+kmem <-> w2.k
