@@ -153,3 +153,39 @@ SYS_poll: (fds, nfds, ms) => scoped(() => {
 ```
 
 **Where it stops.** A translation error does not crash. The call succeeds and hands the program a plausible wrong answer: a file size in the place of its inode number, a time in the wrong unit. That is the risk in this whole layer, and nothing checks it automatically. The layouts come from the WALI specification, its C library and the kernel's own headers. What tests them is the toolchain: building a project with cargo exercises most of these calls, and a stress test runs threads, large allocations, file I/O and pipes in the guest. A call that neither of them uses could still be wrong.
+
+# Memory the kernel does not manage
+
+**The problem.** On ordinary Linux, the kernel owns a process's address space. `mmap` finds a free range and maps it, `munmap` gives it back, `brk` moves the end of the heap, and a mapped file is backed by the kernel's cache of that file. Here the kernel cannot do any of that. A program's memory is a wasm memory, which the kernel reaches only through the two copy hooks from earlier; it has no page tables for it, and no `mmap` for wasm programs. The memory itself is limited too: it can grow, but never shrink, and it has no holes and no page protection. Yet the C library's `malloc` asks for memory with `mmap`, and rustc maps files and allocates large blocks.
+
+**A page allocator in the program's own memory.** So the runtime hands out memory itself, in 4 KiB pages, and keeps track of them in a bitmap: one bit for each page of the 4 GiB that a 32-bit address can reach, 128 KiB in all. The bitmap lives in the program's own memory, right after `__heap_base`, the address where the linker's layout of the program ends.
+
+<sl-table density="compact" stack>
+<table aria-label="Layout of a process's memory: the program, the allocator's state, then pages handed out on request">
+<thead><tr><th>From</th><th>Holds</th><th>Put there by</th></tr></thead>
+<tbody>
+<tr><td data-label="From"><code>0</code></td><td data-label="Holds">The program's data and stack</td><td data-label="Put there by">The linker</td></tr>
+<tr><td data-label="From"><code>__heap_base</code></td><td data-label="Holds">A marker, a lock, the size seen last, the lowest free page</td><td data-label="Put there by">The runtime, once per memory</td></tr>
+<tr><td data-label="From"><code>+ 4 KiB</code></td><td data-label="Holds">The bitmap, 128 KiB</td><td data-label="Put there by">The runtime, once per memory</td></tr>
+<tr><td data-label="From"><code>+ 132 KiB</code></td><td data-label="Holds">Pages handed out on request, as the memory grows</td><td data-label="Put there by">The runtime, for mmap</td></tr>
+</tbody>
+</table>
+</sl-table>
+
+Keeping the state there, and not in JavaScript, solves two problems at once. The threads of a process are separate workers, each with its own instance of the program but all sharing its memory, as the next section shows. State in JavaScript would exist once per worker; state in the shared memory exists once per process, guarded by a lock built on `Atomics.wait` and `Atomics.notify`. And `execve` gives the new program a fresh memory, so the old program's allocator state disappears with its memory, with nothing to clean up.
+
+An allocation takes the first run of free pages that fits, starting from the lowest page that may be free. If none fits, the runtime grows the memory. Pages from growth are already zero; pages that were used before and freed are not, so an anonymous mapping that reuses them is cleared first. A program may also grow its memory directly, without asking; the allocator notices the larger size at its next call and marks the new pages as taken.
+
+Growth brings one surprise with shared memory. A JavaScript view of a shared memory keeps the length it had when it was made, so after another thread grows the memory, this worker's view may still end at the old size. Before using an address past the end of its view, the runtime asks for a new one, and `grow(0)` is the call that makes the engine hand it over:
+
+```ts
+let b = memory.buffer;
+if (end > b.byteLength) {
+  memory.grow(0);  // grows nothing; another thread may have grown it
+  b = memory.buffer;
+}
+```
+
+**Everything else in terms of pages.** `brk` never moves: it always answers with the current end, which the C library takes as a refusal, and it falls back to `mmap`. A file mapping is a copy, read in full when it is mapped. When the mapping is shared and writable, the runtime keeps a descriptor for the file and writes the pages back on `msync`, `munmap`, `execve` and exit. `mremap` extends a block in place when the pages after it are free, and otherwise copies it. `mprotect` reports success and changes nothing, because wasm memory has no protection to change.
+
+**Where it stops.** A mapping is a copy, not a view of the file. Two processes that map the same file share nothing, and a change to the file after it was mapped does not show up in the mapping. A guard page is ordinary memory, so a program that runs into one is not stopped. Freed pages are reused within the process, but the browser does not get them back until the process exits. And the address space is smaller than 4 GiB in practice: in the guest, allocations stop at about 960 MiB, because of a memory limit in the guest.
