@@ -69,3 +69,38 @@ The diagram shows how the parts fit together.
 </figure>
 
 **Where it stops: cross-origin isolation.** Browsers give a page `SharedArrayBuffer` only when it is *cross-origin isolated*: its server sends two headers, `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, which promise that nothing from another site is loaded into the page without consent. This is a defence against Spectre-style timing attacks, which shared memory makes easier ([MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer#security_requirements)). This blog is static files on GitHub Pages, which cannot set custom headers (it is an [open request](https://github.com/orgs/community/discussions/13309) since 2022), and a `<meta http-equiv>` tag cannot set these two either. So the course page registers a service worker, the browser's programmable proxy for a site, which adds the two headers to every response, and reloads once. If that fails, the page has no shared memory and the machine cannot start. There is no fallback that would run a kernel without one.
+
+# A process is a wasm instance
+
+**The problem.** On a normal machine a process is an address space: the kernel gives it page tables, and switching processes switches page tables. WebAssembly has nothing like that. A wasm module sees one linear memory, and a pointer is just an index into it. A program cannot reach any memory outside its own, and the kernel cannot reach into the program's memory with an ordinary pointer either. A running module cannot replace its own code, so `execve`, which swaps the program inside a process for another one, has no direct counterpart.
+
+**One instance, one memory.** In tombl's design a process is a wasm *instance*: the program module, instantiated with a memory of its own. That memory is a separate shared wasm memory, not part of the kernel's. The program runs in the same worker as its kernel task, and its imports point straight at that worker's kernel instance. A system call is therefore a plain function call from one wasm instance into another, on the same thread. No message is posted and nothing is serialised. If the call has to wait, for input from the terminal say, the kernel parks the worker the way the previous section showed, and the program's call simply has not returned yet.
+
+When the kernel needs the program's bytes, for the buffer of a `write` or the path of an `open`, it cannot dereference the pointer. Linux already routes every such access through a few functions, `copy_from_user` and `copy_to_user`, because user pointers cannot be trusted on any architecture. On wasm those become imports: JavaScript in the worker copies the bytes between the program's memory and the kernel's.
+
+The diagram follows one `read` from the terminal, with the runtime's translation in the middle (more on that in the next section).
+
+<figure class="d2-diagram" role="img" aria-label="Sequence: the program calls the runtime's SYS_read; the runtime calls the kernel's syscall entry; the kernel finds no input and parks the worker; the console in the page delivers a key press and the kernel wakes; it copies the byte into the program's memory; the count returns to the runtime and then to the program.">
+  <img src="/img/diagrams/cargo-in-a-browser-tab-syscall.svg" alt="" />
+  <figcaption>A read is a chain of ordinary calls on one worker. The only wait is inside the kernel, in step 3, and in step 5 the byte reaches the program's memory as a copy that JavaScript in the worker makes.</figcaption>
+</figure>
+
+**execve by exception.** Starting a new program goes through binfmt as usual. The kernel reads the executable from the file system and hands its bytes to the worker. The worker compiles them with `WebAssembly.Module`, and allocates a fresh memory sized from what the module asks for and the process's memory limit. Then the kernel commits to the exec, and the worker creates the new instance. What is left is the old program, which is still on the JavaScript call stack, in the middle of its `execve` call. The worker's system-call wrapper notices that the instance changed under it and throws:
+
+```ts
+const syscall = (nr, a0, a1, a2, a3, a4, a5) => {
+  const original = instance;
+  const ret = kernel.exports.syscall(nr, a0, a1, a2, a3, a4, a5);
+  if (instance !== original) {    // this call was a successful execve
+    call_entry = call_start;      // next time round: the new _start
+    throw HALT_USER;
+  }
+  return ret;
+};
+```
+
+The throw unwinds the old program's frames. The loop at the bottom of the worker catches it and calls `_start` of the new instance. The old instance and its memory are left to the garbage collector.
+
+**Where the runtime comes in.** Before the worker instantiates anything, it checks the module. It must import exactly one memory, shared, with a maximum size, and every other import must be one the worker can supply. tombl's worker supplies the imports of its own C library. The runtime adds a hook here: a module that imports from the `wali` namespace gets the runtime's imports instead, and the check accepts exactly the WALI calls the runtime implements. Programs for both interfaces can run side by side on one kernel.
+
+**Where it stops.** A module that fails the check is refused before it runs. `execve` returns `ENOEXEC`, "exec format error". A program that would call an unimplemented system call therefore fails at start-up, with an error that names the problem, instead of crashing halfway through a build.
