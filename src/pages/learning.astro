@@ -21,6 +21,14 @@ const courses = [
       'Learn Go with an editor and the real Go toolchain: go run, go test ' +
       'and code completion from gopls.',
   },
+  {
+    id: 'rust',
+    title: 'Rust',
+    summary:
+      'Learn Rust with an editor and the real Rust toolchain: cargo run, ' +
+      'cargo test, clippy and cargo fmt, from ownership to serde. Best on a ' +
+      'desktop browser: the toolchain needs about 2 GB of memory.',
+  },
 ].map((c) => ({ ...c, href: `/lessons/${c.id}/`, available: pinned.has(c.id) }));
 ---
 <BaseLayout
