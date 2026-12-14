@@ -104,3 +104,52 @@ The throw unwinds the old program's frames. The loop at the bottom of the worker
 **Where the runtime comes in.** Before the worker instantiates anything, it checks the module. It must import exactly one memory, shared, with a maximum size, and every other import must be one the worker can supply. tombl's worker supplies the imports of its own C library. The runtime adds a hook here: a module that imports from the `wali` namespace gets the runtime's imports instead, and the check accepts exactly the WALI calls the runtime implements. Programs for both interfaces can run side by side on one kernel.
 
 **Where it stops.** A module that fails the check is refused before it runs. `execve` returns `ENOEXEC`, "exec format error". A program that would call an unimplemented system call therefore fails at start-up, with an error that names the problem, instead of crashing halfway through a build.
+
+# Translating system calls
+
+**The problem.** A WALI program and the wasm kernel both speak Linux, but not the same Linux. WALI takes its system calls from x86-64: their names, their argument conventions, and the layouts of the structures they pass, with one twist: pointers and sizes stay 32 bits wide, while `long` is 64 bits ([Rust's target notes](https://doc.rust-lang.org/rustc/platform-support/wasm32-wali-linux.html)). The kernel is a 32-bit Linux of the generic kind that newer architectures use. It has no `open` or `stat`, only their newer forms. It numbers its calls differently, takes 64-bit values as two 32-bit halves, and lays out several structures differently. Pass a WALI call through unchanged, and the kernel either refuses it or, worse, accepts it and reads the wrong bytes.
+
+**One function per call.** The runtime supplies every `wali` import as a small JavaScript function, about 170 system calls in all. Each one rewrites the call into the kernel's terms and calls the kernel's system-call entry, which the previous section showed. Most are one line. The table lists the kinds of rewriting, with an example of each.
+
+<sl-table density="compact" stack>
+<table aria-label="Kinds of system-call translation, with an example of each">
+<thead><tr><th>Kind</th><th>The program calls</th><th>The kernel gets</th></tr></thead>
+<tbody>
+<tr><td data-label="Kind">Number</td><td data-label="The program calls"><code>SYS_read</code></td><td data-label="The kernel gets"><code>read (63, not 0)</code></td></tr>
+<tr><td data-label="Kind">Older call</td><td data-label="The program calls"><code>SYS_open(path, f, m)</code></td><td data-label="The kernel gets"><code>openat(AT_FDCWD, path, f, m)</code></td></tr>
+<tr><td data-label="Kind">64-bit argument</td><td data-label="The program calls"><code>SYS_pread64(fd, b, n, off)</code></td><td data-label="The kernel gets"><code>pread64(fd, b, n, lo, hi)</code></td></tr>
+<tr><td data-label="Kind">Time</td><td data-label="The program calls"><code>SYS_poll(fds, n, ms)</code></td><td data-label="The kernel gets"><code>ppoll_time64(fds, n, &ts, …)</code></td></tr>
+<tr><td data-label="Kind">Structure</td><td data-label="The program calls"><code>SYS_stat(path, buf)</code></td><td data-label="The kernel gets"><code>statx, then rewrite</code></td></tr>
+<tr><td data-label="Kind">Constant</td><td data-label="The program calls"><code>SO_RCVTIMEO</code></td><td data-label="The kernel gets"><code>SO_RCVTIMEO_NEW</code></td></tr>
+</tbody>
+</table>
+</sl-table>
+
+The rows need a word each. The kernel's `read` is call 63, where x86-64 numbers it 0. `open` adds a flag that 32-bit Linux needs for files over 2 GiB. `pread64` gets its offset as two 32-bit halves. `poll` takes milliseconds, but `ppoll_time64` wants a 64-bit `timespec`. `stat` becomes `statx`, whose answer is rewritten into x86-64's 144-byte `struct stat`. And the socket timeout options exist in a variant with 64-bit times.
+
+Three of them, from the runtime and trimmed, show the pattern. `K` is the kernel's entry, `lo` and `hi` split a 64-bit value, and `R` widens the result back to the 64-bit return value WALI expects:
+
+```ts
+SYS_read:    (fd, buf, n) => R(K(NR.read, fd, buf, n)),
+SYS_pread64: (fd, buf, n, off) => R(K(NR.pread64, fd, buf, n, lo(off), hi(off))),
+SYS_open:    (path, flags, mode) => sys.SYS_openat(AT_FDCWD, path, flags, mode),
+```
+
+A few calls need more than a rename. `dup2(fd, fd)` must succeed when the descriptor is open, but its replacement `dup3` refuses equal descriptors, so that case becomes a check with `fcntl`. Signal information has its fields at offset 12 in the kernel's 32-bit layout and at 16 in WALI's, so every handler that asks for it gets a converted copy. Pointers arrive from wasm as signed 32-bit numbers, and the runtime treats them as unsigned, or an address above 2 GiB would come out negative.
+
+**Scratch space in the program's memory.** Some rewrites need a structure the program never passed: the `timespec` that `ppoll` wants instead of `poll`'s milliseconds, or the `statx` buffer that becomes a `struct stat`. The kernel copies such structures from user addresses, so they must live in the program's memory, not in JavaScript. Each thread therefore gets 64 KiB of scratch space in its own process's memory, used as a stack: a call takes what it needs and gives it back on return. A stack because a signal handler can run while a system call is in progress, make system calls of its own, and return. Its scratch then sits on top of the interrupted call's, and is gone before that call continues.
+
+```ts
+// scoped() gives the scratch back when the call returns
+SYS_poll: (fds, nfds, ms) => scoped(() => {
+  let ts = 0;
+  if (ms >= 0) {
+    ts = salloc(16);  // a timespec in the program's memory
+    st64(ts, Math.floor(ms / 1000));
+    st64(ts + 8, (ms % 1000) * 1e6);
+  }
+  return R(K(NR.ppoll_time64, fds, nfds, ts, 0, 8));
+}),
+```
+
+**Where it stops.** A translation error does not crash. The call succeeds and hands the program a plausible wrong answer: a file size in the place of its inode number, a time in the wrong unit. That is the risk in this whole layer, and nothing checks it automatically. The layouts come from the WALI specification, its C library and the kernel's own headers. What tests them is the toolchain: building a project with cargo exercises most of these calls, and a stress test runs threads, large allocations, file I/O and pipes in the guest. A call that neither of them uses could still be wrong.
