@@ -13,8 +13,8 @@
   },
   "rust": {
     "repo": "stormlantern-dev/tech-course",
-    "tag": "v0.3.0",
+    "tag": "v0.4.0",
     "asset": "rust-course-site.tar.gz",
-    "sha256": "e479f2a691d77751eb381658d53d9f1a61a5b21495839ce312553bfd86f07c89"
+    "sha256": "9ce04080e891c80ea5021ac9a55fd6b776fe37b6b7c88354a571d579742c62bd"
   }
 }
