@@ -50,6 +50,24 @@ Pushing a branch is publishing it, before any merge. So:
    hand the section over, name the decision, including "none, because …". A
    section-by-section table of proposals is a good way to put it to the
    author once the outline stands.
+5. **Review each section adversarially for its audience before handing it
+   over.** The writer cannot see the gaps: the section on wasm memory in the
+   WALI post read fine to its writer, and an outside read found fifteen places
+   where the intended reader would stall. Give a subagent the whole draft and
+   a concrete reader ("a senior backend engineer who knows what a syscall and
+   mmap are, but has never worked on wasm or a kernel"), not your own
+   conclusions, and ask it for:
+   - terms used before, or without, a one-sentence explanation;
+   - a "so" or "because" whose middle step is missing;
+   - claims the reader would doubt, or would ask "so what happens then?";
+   - things referred to as known ("as shown earlier") that the text never
+     actually established;
+   - sentences that over-explain or that the reader does not need.
+
+   Then check each finding against the source before acting on it. The review
+   is also a claim check: in that section it exposed one explanation that
+   explained nothing ("because of a memory limit") and one engine-specific
+   behaviour stated as if it were general.
 
 ## Claims
 
@@ -172,6 +190,28 @@ or a list updating:
   the pointer to it: that shows the reader the result and forces the frames.
 - **Poster:** a late frame (JPEG), shown before playback and under reduced
   motion.
+
+## Step-through animations
+
+For a mechanism that happens in steps (a call stack growing, boxes handing
+work to each other), a stepper beats a video: the reader moves on with
+buttons and the current step loops. They live in `animations/` (Remotion):
+
+- An animation is data: scenes of lanes and boxes for `board()` in
+  `animations/src/board.tsx` (see `Startup.tsx`), or a hand-built component
+  like `Signals.tsx`. Register it in `src/Root.tsx`, `web/anim.tsx` and
+  `render.mjs`.
+- `npm run build:web` builds one shared bundle, `public/anim/anim.js`;
+  `npm run render` renders each figure's still, shown before the script runs
+  and in feed readers. Both run in the dev container; `render.mjs` lists the
+  system libraries the renderer needs.
+- Markup: `<figure class="anim" data-anim="<name>">` with
+  `<div data-anim-host><div class="anim-stage"><img …></div></div>` and a
+  figcaption, and once per page
+  `<script type="module" src="/anim/loader.js"></script>`.
+- Colours follow the site theme. Below 520 px the figure switches to a tall
+  layout; check phone width and dark mode, and that no label overflows its
+  box. Reduced motion shows each step's end frame.
 
 ## Covers
 

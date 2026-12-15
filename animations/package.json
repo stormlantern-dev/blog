@@ -1,0 +1,21 @@
+{
+  "name": "blog-animations",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "node render.mjs",
+    "build:web": "esbuild web/anim.tsx --bundle --minify --format=esm --target=es2020 --define:process.env.NODE_ENV=\\\"production\\\" --outfile=../public/anim/anim.js && cp web/loader.js ../public/anim/loader.js"
+  },
+  "dependencies": {
+    "@remotion/bundler": "^4.0.550",
+    "@remotion/cli": "^4.0.550",
+    "@remotion/fonts": "^4.0.550",
+    "@remotion/player": "^4.0.550",
+    "@remotion/renderer": "^4.0.550",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.550"
+  }
+}

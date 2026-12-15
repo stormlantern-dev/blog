@@ -1,0 +1,14 @@
+shape: sequence_diagram
+
+prog: "Program"
+rt: "Runtime"
+kern: "Kernel"
+dev: "Console\n(the page)"
+
+prog -> rt: "1. SYS_read(fd, buf, n)"
+rt -> kern: "2. syscall(63, fd, buf, n)"
+kern -> kern: "3. no input: park"
+dev -> kern: "4. key press: wake"
+kern -> kern: "5. copy_to_user"
+kern -> rt: "6. returns 1"
+rt -> prog: "7. returns 1 (i64)"
