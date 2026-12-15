@@ -5,7 +5,7 @@
   "scripts": {
     "studio": "remotion studio src/index.ts",
     "render": "node render.mjs",
-    "build:web": "esbuild web/signals.tsx --bundle --minify --format=esm --target=es2020 --define:process.env.NODE_ENV=\\\"production\\\" --outfile=../public/anim/signals.js && cp web/loader.js ../public/anim/loader.js"
+    "build:web": "esbuild web/anim.tsx --bundle --minify --format=esm --target=es2020 --define:process.env.NODE_ENV=\\\"production\\\" --outfile=../public/anim/anim.js && cp web/loader.js ../public/anim/loader.js"
   },
   "dependencies": {
     "@remotion/bundler": "^4.0.550",

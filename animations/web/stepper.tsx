@@ -1,16 +1,21 @@
-// The Signals animation as a stepper on the blog: the reader moves from step
-// to step, and the current step plays on a loop. Built into
-// public/anim/signals.js; loader.js imports it when the figure comes near.
+// An animation as a stepper on the blog: the reader moves from step to
+// step, and the current step plays on a loop. anim.tsx lists the animations.
 import React from "react";
-import { createRoot } from "react-dom/client";
 import { Player, PlayerRef } from "@remotion/player";
-import { Signals, SIGNALS_FRAMES, SIGNALS_STEPS, layouts, Shape } from "../src/Signals";
+
+export type Shape = "wide" | "tall";
+export type StepperDef = {
+  component: React.ComponentType<{ theme: "site"; shape: Shape; captions: false }>;
+  frames: number;
+  steps: { from: number; to: number; text: string }[];
+  sizes: Record<Shape, { w: number; hBare: number }>;
+};
 
 const TALL_BELOW = 520; // px of figure width: below this, the tall layout
 
 const still = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-const Stepper: React.FC<{ figure: HTMLElement }> = ({ figure }) => {
+export const Stepper: React.FC<{ figure: HTMLElement; def: StepperDef }> = ({ figure, def }) => {
   const player = React.useRef<PlayerRef>(null);
   const [step, setStep] = React.useState(0);
   const [shape, setShape] = React.useState<Shape>(() => figure.clientWidth < TALL_BELOW ? "tall" : "wide");
@@ -26,7 +31,7 @@ const Stepper: React.FC<{ figure: HTMLElement }> = ({ figure }) => {
     return () => { ro.disconnect(); io.disconnect(); };
   }, [figure]);
 
-  const { from, to, text } = SIGNALS_STEPS[step];
+  const { from, to, text } = def.steps[step];
   // A new step (or a new layout) starts at the step's beginning; while
   // paused, it shows where the step ends up.
   React.useEffect(() => {
@@ -43,17 +48,17 @@ const Stepper: React.FC<{ figure: HTMLElement }> = ({ figure }) => {
     else p.play();
   }, [paused, visible, shape]);
 
-  const L = layouts[shape];
-  const last = SIGNALS_STEPS.length - 1;
+  const L = def.sizes[shape];
+  const last = def.steps.length - 1;
   return (
     <>
       <div className="anim-stage">
         <Player
           key={shape}
           ref={player}
-          component={Signals}
+          component={def.component}
           inputProps={{ theme: "site" as const, shape, captions: false }}
-          durationInFrames={SIGNALS_FRAMES}
+          durationInFrames={def.frames}
           fps={30}
           compositionWidth={L.w}
           compositionHeight={L.hBare}
@@ -84,9 +89,3 @@ const Stepper: React.FC<{ figure: HTMLElement }> = ({ figure }) => {
     </>
   );
 };
-
-export function mount(figure: HTMLElement) {
-  const host = figure.querySelector<HTMLElement>("[data-anim-host]")!;
-  host.replaceChildren();
-  createRoot(host).render(<Stepper figure={figure} />);
-}

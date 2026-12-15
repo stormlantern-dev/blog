@@ -18,7 +18,7 @@ DRAFT. Prose rules while writing:
 
 The [Rust course](/lessons/rust/) on this blog has a terminal. Type `cargo run` and a real `rustc` compiles your code, links it and runs it; `cargo test`, `cargo clippy` and `rustfmt` work the same way. No server does any of that. It all happens in the tab.
 
-It is not an emulator. JSLinux and v86 emulate an x86 processor in JavaScript and boot an ordinary Linux on it, so every guest instruction is interpreted or translated at run time. Here the kernel and the programs are both WebAssembly, compiled to machine code by the browser's own wasm compiler, once, instead of being interpreted instruction by instruction. That is what makes a compiler as large as rustc usable in a tab. What makes it work is about fourteen hundred lines of TypeScript between two projects that were never meant for each other. This post is about that piece, the runtime in between: what each part of it solves, how, and where it stops. Along the way it shows how far WebAssembly can be bent into Linux processes, threads and memory mappings, and where it breaks.
+It is not an emulator. JSLinux and v86 emulate an x86 processor in JavaScript and boot an ordinary Linux on it, so every guest instruction is interpreted or translated at run time. Here the kernel and the programs are both WebAssembly, compiled to machine code by the browser's own wasm compiler when they start, instead of being interpreted instruction by instruction. That is what makes a compiler as large as rustc usable in a tab. What makes it work is about fourteen hundred lines of TypeScript between two projects that were never meant for each other. This post is about that piece, the runtime in between: what each part of it solves, how, and where it stops. Along the way it shows how far WebAssembly can be bent into Linux processes, threads and memory mappings, and where it breaks.
 
 I assume you know what a system call, a process and `mmap` are, and roughly what WebAssembly is: a portable bytecode whose program sees one flat array of bytes as its memory, which browsers compile to machine code. Nothing more.
 
@@ -226,6 +226,14 @@ The second row is how Rust's standard library starts programs. On Linux with mus
 
 **No `fork`.** A real `fork` needs the child to continue from inside the parent's `fork` call, which a fresh instance cannot do. The runtime answers it with `ENOSYS`, "function not implemented". `setjmp` and `longjmp` fail for a related reason. The `execve` section showed a JavaScript exception unwinding a program's frames, but that exception is caught outside the program, by the worker. `longjmp` has to land inside the program, in the function that called `setjmp`, and catching an unwind there needs the compiler to emit wasm's exception handling for it. The C library used here implements both as runtime imports instead. So `setjmp` returns once, as normal, and `longjmp` ends the process with status 134, the status of a program that aborted, after a message on the console.
 
+The animation shows the three cases side by side with the memory they use: a thread, a program started with `posix_spawn`, and `fork`. Step through it with the buttons; each step repeats until you move on.
+
+<figure class="anim" data-anim="threads" aria-label="Animation, in steps: a thread sharing its process's memory, a program started with posix_spawn, and why fork cannot work.">
+  <div data-anim-host><div class="anim-stage"><img src="/img/posts/cargo-in-a-browser-tab/threads.png" width="1280" height="452" alt="Two workers, each with an instance of the same program, share one memory; each instance's stack pointer points at its own stack in that memory." /></div></div>
+  <figcaption>A new thread is a new instance of the same module over the same memory, and must set its own stack pointer before it runs. A spawned child borrows its parent's memory until execve gives it one of its own. A fork would have to copy the engine's stack, which no program can reach.</figcaption>
+</figure>
+<script type="module" src="/anim/loader.js"></script>
+
 **Where it stops.** A program that calls `fork` gets an error, and so does Rust code that ends up on the `fork` path: `Command::spawn` returns an error with "function not implemented". `Command` takes that path when it cannot use `posix_spawn`: with a `pre_exec` hook (code to run in the child before `execve`), a user or group to switch to, or a `chroot`. Two of the toolchain's patches exist for this. The standard library's search for the program on `PATH`, which normally sends some spawns down the `fork` path, is done before the spawn instead. And cargo's jobserver, which shares build slots with rustc, no longer installs a `pre_exec` hook. With those, cargo and rustc stay on `posix_spawn`, and their builds run. A C program that recovers from errors with `longjmp` ends instead. Every thread and every process is a Web Worker with its own instance of the program, heavier than a Linux thread. And a program built against unpatched WALI musl pays for a full copy of its memory every time it starts another program.
 
 # Signals
@@ -242,7 +250,6 @@ The animation follows one Ctrl-C three times: on ordinary Linux, here during a `
   <div data-anim-host><div class="anim-stage"><img src="/img/posts/cargo-in-a-browser-tab/signals.png" width="1280" height="640" alt="The worker's call stack, from the bottom: main, read, the runtime's SYS_read, the kernel's system call, and on top the program's signal handler." /></div></div>
   <figcaption>On Linux the kernel saves the registers on the program's stack and points the instruction pointer at the handler. Here the program, the runtime's translation and the kernel are calls on one worker's stack, and the kernel calls the handler on top of them before the read returns. A loop that never calls the kernel never receives the signal.</figcaption>
 </figure>
-<script type="module" src="/anim/loader.js"></script>
 
 <sl-table density="compact" stack>
 <table aria-label="How signal delivery differs between ordinary Linux and this machine">
@@ -285,8 +292,45 @@ WALI's C library asks differently. It imports one function for the number of arg
 
 init itself runs before anything is mounted, so the runtime has nowhere to put its environment file, and init starts with an empty environment. That is why it sets every variable it needs itself.
 
+The animation puts the two side by side, and then follows init: how a program gets its arguments on Linux and here, how the environment file comes and goes, and what PID 1 does. Step through it with the buttons.
+
+<figure class="anim" data-anim="startup" aria-label="Animation, in steps: how a program gets its arguments and environment on Linux and here, and what init does at boot.">
+  <div data-anim-host><div class="anim-stage"><img src="/img/posts/cargo-in-a-browser-tab/startup.png" width="1280" height="546" alt="Three lanes, the program, the runtime and the kernel: the runtime holds argv and envp, copied from the start-up block that the kernel handed over once." /></div></div>
+  <figcaption>On Linux the start-up block is on the new stack. Here the kernel keeps it until the C library's start-up asks for it, once; the runtime then answers from its copy. The environment comes from a nameless file that disappears when the C library closes it. init mounts, starts the shell, and restarts it when it exits.</figcaption>
+</figure>
+
 **Where it stops.**
 - The environment file has one variable per line, so a value with a newline in it arrives in pieces. This is not hypothetical: cargo passes a crate's description to rustc in `CARGO_PKG_DESCRIPTION`, and descriptions often run to several lines. WALI's C library could not parse such a value, and the process ended before `main` with exit status 3. The patched C library treats a line without `=` as the continuation of the value before it, a fix of a few lines instead of a new file format on both sides. A value that continues on a line that does contain an `=` is still split, into a wrong extra variable.
 - If no file can be made, the C library is told there is no environment file, and the program starts with an empty environment without any error.
 - The shell comes from the toolchain disk. If the disk's device does not show up within three seconds of boot, or the shell cannot be started, init prints why on the console and waits forever; only a reload helps. A block that fails to download later, in the middle of a build, makes the page's read fail. I expect the program to see an I/O error, but I have not tried it.
 - Programs that run other Unix tools find none. A crate whose build script runs `sh` or `cc` fails to build here.
+
+# What it costs
+
+**The problem.** Everything so far adds work that a native machine does not do. A program has to be downloaded before it can run, and handed to the browser's compiler every time it starts. Every system call goes through a translation layer and into a second wasm instance. The question is whether what is left is fast enough for a course, where someone types `cargo run` and waits.
+
+**Downloading.** A first visit downloads three things. The kernel is a 6 MB wasm module. The initramfs, with init, the course files and the crates the lessons use, is 17 MB compressed. The toolchain is a disk image of 626 MB, of which 471 one-megabyte blocks hold data; the rest is empty and never fetched. The page stores each block gzipped, 131 MB for all of them. It fetches a block when the kernel first reads it, and after the prompt appears it fetches the rest in the background, a few at a time. Fetched blocks go into the browser's cache storage, so a second visit reads the toolchain from disk, unless the browser has evicted it to free space. Block names are hashes of their content, so a new toolchain only downloads the blocks that changed.
+
+**Starting a program.** `rustc` is a wasm module of about 100 MB, cargo 26 MB, Nushell 41 MB. Each `execve` reads the module from the file system and gives its bytes to the browser to compile, every time: the runtime keeps no compiled modules between one start of a program and the next. A cache keyed by the file's contents would avoid that; it has not been built. A build starts rustc once for every crate, and also starts each build script it compiled, so a build pays this many times.
+
+**Measurements.** The table puts the tab's times next to the same work done natively, on the same desktop machine: an Intel Core i9-11900KF, 8 cores with 16 threads. The tab's times come from the runtime's own benchmark script. It drives Chromium 159, headless, in a fresh browser profile for every run, with the files served from that same machine. So nothing was cached, but downloading took almost no time. Each figure is a single run, not a median. The course runs one logical CPU, so the native build is shown with one job as well as with all of them. Both sides build in the debug profile, but they are not the same compiler: the tab runs a nightly rustc from December 2026 that produces WALI wasm, natively it is the stable 1.94 that produces x86-64. The demo project is a small program that depends on `serde` and `serde_json`; with their dependencies, that is eleven crates besides the project itself. Both sides build them from source already on disk.
+
+<sl-table density="compact" stack>
+<table aria-label="Times for the same work in the browser tab and natively, in seconds">
+<thead><tr><th>Work</th><th class="num">In the tab</th><th class="num">Native</th></tr></thead>
+<tbody>
+<tr><td data-label="Work">Open the page, to the shell prompt</td><td data-label="In the tab" class="num">1.1</td><td data-label="Native" class="num">–</td></tr>
+<tr><td data-label="Work">Start rustc and print its version</td><td data-label="In the tab" class="num">0.8</td><td data-label="Native" class="num">0.01</td></tr>
+<tr><td data-label="Work">Build and run the demo, from scratch, one job</td><td data-label="In the tab" class="num">33.9</td><td data-label="Native" class="num">5.2</td></tr>
+<tr><td data-label="Work">The same, all 16 threads</td><td data-label="In the tab" class="num">–</td><td data-label="Native" class="num">2.3</td></tr>
+<tr><td data-label="Work">Run the demo again, nothing changed</td><td data-label="In the tab" class="num">0.7</td><td data-label="Native" class="num">0.02</td></tr>
+</tbody>
+</table>
+</sl-table>
+
+A cold build of a project with eleven dependencies takes about half a minute, six to seven times as long as the native build with one job. Where the difference goes has not been profiled. About a dozen rustc starts at 0.8 seconds each would explain a third of it; the rest is compiled wasm being slower than native code, and the system calls. A run with nothing to rebuild still starts cargo, which reads the project and checks what changed, and that takes 0.7 seconds. An edit followed by `cargo run`, the loop a learner actually repeats, I have not timed in the tab; natively it takes 0.05 seconds.
+
+**Where it stops.**
+- The first visit downloads about 150 MB before the toolchain is complete, though the prompt appears long before that, and a slow connection makes the first build wait for blocks.
+- The course runs one logical CPU, so only one of cargo's jobs runs at a time. More CPUs would let several rustc processes run at once, each in its own worker; I have not measured that.
+- Every program start compiles its module again, a fixed cost of most of a second for rustc on every crate.

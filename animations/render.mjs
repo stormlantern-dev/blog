@@ -14,9 +14,15 @@ const fonts = path.join(here, "../node_modules/@dlouwers/stormlantern-tokens/dis
 mkdirSync(path.join(here, "public"), { recursive: true });
 for (const f of ["Geist-wght.woff2", "GeistMono-wght.woff2"]) copyFileSync(path.join(fonts, f), path.join(here, "public", f));
 
-// composition, post image folder, file name, frame (step 9: the handler
-// on top of the system call; steps are 90 frames)
-const jobs = [["signals-still", "cargo-in-a-browser-tab", "signals.png", 8 * 90 + 89]];
+// composition, post image folder, file name, frame (steps are 90 frames;
+// signals step 9 is the handler on top of the system call)
+const jobs = [
+  ["signals-still", "cargo-in-a-browser-tab", "signals.png", 8 * 90 + 89],
+  // Start-up: the runtime holds argv and envp, the kernel's block is gone
+  ["startup-still", "cargo-in-a-browser-tab", "startup.png", 5 * 90 + 89],
+  // Threads: both instances run, each on its own stack
+  ["threads-still", "cargo-in-a-browser-tab", "threads.png", 3 * 90 + 89],
+];
 
 const serveUrl = await bundle({ entryPoint: path.join(here, "src/index.ts") });
 for (const [id, folder, file, frame] of jobs) {
