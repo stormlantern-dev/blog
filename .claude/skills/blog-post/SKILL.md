@@ -50,6 +50,24 @@ Pushing a branch is publishing it, before any merge. So:
    hand the section over, name the decision, including "none, because …". A
    section-by-section table of proposals is a good way to put it to the
    author once the outline stands.
+5. **Review each section adversarially for its audience before handing it
+   over.** The writer cannot see the gaps: the section on wasm memory in the
+   WALI post read fine to its writer, and an outside read found fifteen places
+   where the intended reader would stall. Give a subagent the whole draft and
+   a concrete reader ("a senior backend engineer who knows what a syscall and
+   mmap are, but has never worked on wasm or a kernel"), not your own
+   conclusions, and ask it for:
+   - terms used before, or without, a one-sentence explanation;
+   - a "so" or "because" whose middle step is missing;
+   - claims the reader would doubt, or would ask "so what happens then?";
+   - things referred to as known ("as shown earlier") that the text never
+     actually established;
+   - sentences that over-explain or that the reader does not need.
+
+   Then check each finding against the source before acting on it. The review
+   is also a claim check: in that section it exposed one explanation that
+   explained nothing ("because of a memory limit") and one engine-specific
+   behaviour stated as if it were general.
 
 ## Claims
 

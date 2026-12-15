@@ -156,27 +156,27 @@ SYS_poll: (fds, nfds, ms) => scoped(() => {
 
 # Memory the kernel does not manage
 
-**The problem.** On ordinary Linux, the kernel owns a process's address space. `mmap` finds a free range and maps it, `munmap` gives it back, `brk` moves the end of the heap, and a mapped file is backed by the kernel's cache of that file. Here the kernel cannot do any of that. A program's memory is a wasm memory, which the kernel reaches only through the two copy hooks from earlier; it has no page tables for it, and no `mmap` for wasm programs. The memory itself is limited too: it can grow, but never shrink, and it has no holes and no page protection. Yet the C library's `malloc` asks for memory with `mmap`, and rustc maps files and allocates large blocks.
+**The problem.** On ordinary Linux, the kernel owns a process's address space. `mmap` finds a free range of addresses and makes it usable, `munmap` takes a range away again, and `brk` moves the end of the classic heap. The kernel can do this because it controls the page tables that map a process's addresses to memory. Here there are no page tables for the program's memory: it is a wasm memory, one flat array that the kernel reaches only through `copy_from_user` and `copy_to_user`. So the kernel has no way to hand out ranges of it, and the runtime answers `mmap` and its relatives itself; those calls never reach the kernel. A wasm memory also limits what any answer can be. It can grow at the end, but never shrink. Every address below its current size is readable and writable, so there are no holes and no read-only pages. Yet the C library's `malloc` asks for memory with `mmap`, and rustc maps files and allocates large blocks.
 
-**A page allocator in the program's own memory.** So the runtime hands out memory itself, in 4 KiB pages, and keeps track of them in a bitmap: one bit for each page of the 4 GiB that a 32-bit address can reach, 128 KiB in all. The bitmap lives in the program's own memory, right after `__heap_base`, the address where the linker's layout of the program ends.
+**A page allocator in the program's own memory.** The runtime hands out memory in 4 KiB pages and tracks them in a bitmap: one bit per page, for all 4 GiB that a 32-bit address can reach, 128 KiB in all. It is sized for the address space, not for what the browser will actually grant, which comes up at the end of this section. The bitmap lives in the program's own memory, right after `__heap_base`, the address where the linker's layout of the program ends.
 
 <sl-table density="compact" stack>
 <table aria-label="Layout of a process's memory: the program, the allocator's state, then pages handed out on request">
 <thead><tr><th>From</th><th>Holds</th><th>Put there by</th></tr></thead>
 <tbody>
 <tr><td data-label="From"><code>0</code></td><td data-label="Holds">The program's data and stack</td><td data-label="Put there by">The linker</td></tr>
-<tr><td data-label="From"><code>__heap_base</code></td><td data-label="Holds">A marker, a lock, the size seen last, the lowest free page</td><td data-label="Put there by">The runtime, once per memory</td></tr>
+<tr><td data-label="From"><code>__heap_base</code></td><td data-label="Holds">A header: a marker that says the state exists, a lock, the memory size at the last look</td><td data-label="Put there by">The runtime, once per memory</td></tr>
 <tr><td data-label="From"><code>+ 4 KiB</code></td><td data-label="Holds">The bitmap, 128 KiB</td><td data-label="Put there by">The runtime, once per memory</td></tr>
 <tr><td data-label="From"><code>+ 132 KiB</code></td><td data-label="Holds">Pages handed out on request, as the memory grows</td><td data-label="Put there by">The runtime, for mmap</td></tr>
 </tbody>
 </table>
 </sl-table>
 
-Keeping the state there, and not in JavaScript, solves two problems at once. The threads of a process are separate workers, each with its own instance of the program but all sharing its memory, as the next section shows. State in JavaScript would exist once per worker; state in the shared memory exists once per process, guarded by a lock built on `Atomics.wait` and `Atomics.notify`. And `execve` gives the new program a fresh memory, so the old program's allocator state disappears with its memory, with nothing to clean up.
+The state sits in the program's memory, and not in JavaScript, because of threads. A process is one wasm instance, but a thread of that process is another instance of the same program, in a worker of its own, using the same shared memory. Each worker has its own JavaScript heap, so a bitmap kept in JavaScript would exist once per thread, and two threads could hand out the same page. In the shared memory it exists once per process. The first thread to arrive writes the marker; the others find it and use the same bitmap, under a lock built on `Atomics.wait` and `Atomics.notify`, JavaScript's primitives for sleeping on and waking at a memory address. And because `execve` gives the new program a fresh memory, the old program's allocator state is discarded along with it.
 
-An allocation takes the first run of free pages that fits, starting from the lowest page that may be free. If none fits, the runtime grows the memory. Pages from growth are already zero; pages that were used before and freed are not, so an anonymous mapping that reuses them is cleared first. A program may also grow its memory directly, without asking; the allocator notices the larger size at its next call and marks the new pages as taken.
+An allocation takes the first run of free pages that is long enough, and grows the memory when there is none. Freed pages go back into the bitmap for later allocations, but the memory itself stays as large as it ever got, because a wasm memory cannot shrink. Reuse needs one precaution: an anonymous mapping, one that is not backed by a file, must start out as zeros. Pages fresh from growth are zero already; reused pages still hold their previous contents, so the runtime clears them first.
 
-Growth brings one surprise with shared memory. A JavaScript view of a shared memory keeps the length it had when it was made, so after another thread grows the memory, this worker's view may still end at the old size. Before using an address past the end of its view, the runtime asks for a new one, and `grow(0)` is the call that makes the engine hand it over:
+Growth brings one surprise. JavaScript sees a wasm memory through a buffer object whose length is fixed when the buffer is made. When another thread grows the shared memory, Chromium can keep handing this worker the old, shorter buffer, and reads and writes past its end silently do nothing. So before it touches an address past the end of its buffer, the runtime calls `grow(0)`, which grows nothing but makes the engine replace the buffer with one of the current length:
 
 ```ts
 let b = memory.buffer;
@@ -186,6 +186,15 @@ if (end > b.byteLength) {
 }
 ```
 
-**Everything else in terms of pages.** `brk` never moves: it always answers with the current end, which the C library takes as a refusal, and it falls back to `mmap`. A file mapping is a copy, read in full when it is mapped. When the mapping is shared and writable, the runtime keeps a descriptor for the file and writes the pages back on `msync`, `munmap`, `execve` and exit. `mremap` extends a block in place when the pages after it are free, and otherwise copies it. `mprotect` reports success and changes nothing, because wasm memory has no protection to change.
+**Everything else in terms of pages.**
+- `brk` never moves. A successful `brk` returns the new end of the heap; this one always returns the old end, which the C library reads as a refusal. Its `malloc` then takes all its memory from `mmap`, so the heap lives in pages from the bitmap too.
+- `munmap` clears the range's bits. The pages stay readable afterwards, because a wasm memory has no holes.
+- A file mapping is a copy, read in full when it is mapped. When the mapping is shared and writable, meaning the program expects its writes to reach the file, the runtime keeps a descriptor for the file and writes the pages back on `msync`, `munmap`, `execve` and exit.
+- `mremap` extends a block in place when the pages after it are free, and otherwise copies it.
+- `mprotect` reports success and changes nothing, because there is no protection to change.
 
-**Where it stops.** A mapping is a copy, not a view of the file. Two processes that map the same file share nothing, and a change to the file after it was mapped does not show up in the mapping. A guard page is ordinary memory, so a program that runs into one is not stopped. Freed pages are reused within the process, but the browser does not get them back until the process exits. And the address space is smaller than 4 GiB in practice: in the guest, allocations stop at about 960 MiB, because of a memory limit in the guest.
+**Where it stops.** Each of these shortcuts has a visible edge:
+- A mapping is a copy, not a view of the file. Two processes that map the same file do not see each other's writes, and a change to the file after it was mapped does not show up in the mapping.
+- A guard page, the inaccessible page a thread library puts below a stack so that an overflow crashes, is ordinary memory here. A stack overflow therefore does not crash at the guard page; it writes on into whatever lies below.
+- Memory a process frees is reused within that process, but goes back to the browser only when the process exits.
+- The address space is smaller than 4 GiB in practice. When `execve` creates a process's memory, the kernel's JavaScript asks the browser to reserve room for growth to the module's maximum. If the browser refuses, it halves the request until the browser agrees. In our tests, a process could allocate about 960 MiB before `mmap` returned "out of memory".
