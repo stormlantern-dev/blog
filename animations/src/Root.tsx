@@ -3,6 +3,7 @@ import { Composition } from "remotion";
 import { Signals, SIGNALS_FRAMES, layouts } from "./Signals";
 import { startup } from "./Startup";
 import { threads } from "./Threads";
+import { memory } from "./Memory";
 
 const themes = ["light", "dark"] as const;
 const shapes = ["wide", "tall"] as const;
@@ -11,6 +12,7 @@ const all = [
   { name: "signals", component: Signals, frames: SIGNALS_FRAMES, sizes: layouts },
   { name: "startup", component: startup.Component, frames: startup.frames, sizes: startup.sizes },
   { name: "threads", component: threads.Component, frames: threads.frames, sizes: threads.sizes },
+  { name: "memory", component: memory.Component, frames: memory.frames, sizes: memory.sizes },
 ];
 
 // <name>-<shape>-<theme>: with the step text in the frame, for the studio.

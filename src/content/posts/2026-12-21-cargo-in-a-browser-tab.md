@@ -188,6 +188,14 @@ if (end > b.byteLength) {
 }
 ```
 
+The animation follows the allocator with two threads of one process, and then the buffer that goes stale. Step through it with the buttons; each step repeats until you move on.
+
+<figure class="anim" data-anim="memory" aria-label="Animation, in steps: two threads sharing one page allocator in their process's memory, and a write lost to a stale buffer until grow(0).">
+  <div data-anim-host><div class="anim-stage"><img src="/img/posts/cargo-in-a-browser-tab/memory.png" width="1280" height="546" alt="Thread A has grown the memory to 80 MiB; thread B called grow(0), its buffer is now 80 MiB long, and its write at 70 MiB lands." /></div></div>
+  <figcaption>The allocator's marker, lock and bitmap live in the program's memory, so every thread of the process uses the same one. Freed pages are reused, cleared first. A worker whose buffer predates another thread's growth loses writes past its end, until grow(0) makes the engine hand it a buffer of the current length.</figcaption>
+</figure>
+<script type="module" src="/anim/loader.js"></script>
+
 **Everything else in terms of pages.**
 - `brk` never moves. A successful `brk` returns the new end of the heap; this one always returns the old end, which the C library reads as a refusal. Its `malloc` then takes all its memory from `mmap`, so the heap lives in pages from the bitmap too.
 - `munmap` clears the range's bits. The pages stay readable afterwards, because a wasm memory has no holes.
@@ -232,7 +240,6 @@ The animation shows the three cases side by side with the memory they use: a thr
   <div data-anim-host><div class="anim-stage"><img src="/img/posts/cargo-in-a-browser-tab/threads.png" width="1280" height="452" alt="Two workers, each with an instance of the same program, share one memory; each instance's stack pointer points at its own stack in that memory." /></div></div>
   <figcaption>A new thread is a new instance of the same module over the same memory, and must set its own stack pointer before it runs. A spawned child borrows its parent's memory until execve gives it one of its own. A fork would have to copy the engine's stack, which no program can reach.</figcaption>
 </figure>
-<script type="module" src="/anim/loader.js"></script>
 
 **Where it stops.** A program that calls `fork` gets an error, and so does Rust code that ends up on the `fork` path: `Command::spawn` returns an error with "function not implemented". `Command` takes that path when it cannot use `posix_spawn`: with a `pre_exec` hook (code to run in the child before `execve`), a user or group to switch to, or a `chroot`. Two of the toolchain's patches exist for this. The standard library's search for the program on `PATH`, which normally sends some spawns down the `fork` path, is done before the spawn instead. And cargo's jobserver, which shares build slots with rustc, no longer installs a `pre_exec` hook. With those, cargo and rustc stay on `posix_spawn`, and their builds run. A C program that recovers from errors with `longjmp` ends instead. Every thread and every process is a Web Worker with its own instance of the program, heavier than a Linux thread. And a program built against unpatched WALI musl pays for a full copy of its memory every time it starts another program.
 

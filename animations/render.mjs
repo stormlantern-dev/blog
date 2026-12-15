@@ -22,6 +22,8 @@ const jobs = [
   ["startup-still", "cargo-in-a-browser-tab", "startup.png", 5 * 90 + 89],
   // Threads: both instances run, each on its own stack
   ["threads-still", "cargo-in-a-browser-tab", "threads.png", 3 * 90 + 89],
+  // Memory: after grow(0), the write lands
+  ["memory-still", "cargo-in-a-browser-tab", "memory.png", 9 * 90 + 89],
 ];
 
 const serveUrl = await bundle({ entryPoint: path.join(here, "src/index.ts") });
