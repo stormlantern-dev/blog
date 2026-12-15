@@ -28,7 +28,7 @@ I assume you know what a system call, a process and `mmap` are, and roughly what
 
 Two existing projects each solve one half.
 
-**The kernel: linux-wasm.** tombl's [Linux WebAssembly port](https://github.com/tombl/linux) treats wasm as one more processor architecture, next to arm64 and riscv. The scheduler, the file systems, pipes, signals and the page cache are the real Linux code, compiled to a wasm module; kernel threads run as JavaScript workers, and programs start through binfmt, the kernel's mechanism for choosing how to load an executable. I use a fork of it at Linux 7.1, its C code built unchanged. Programs for this kernel are normally built against tombl's own port of musl. musl is a C library, and the C library is the layer that actually issues the system calls, so every system-call interface needs its own port of it. tombl's speaks the kernel's native interface: the generic 32-bit one that newer Linux architectures share, with its own call numbers and structure layouts.
+**The kernel: linux-wasm.** tombl's [Linux WebAssembly port](https://github.com/tombl/linux) treats wasm as one more processor architecture, next to arm64 and riscv. The scheduler, the file systems, pipes, signals and the page cache are the real Linux code, compiled to a wasm module; kernel threads run as JavaScript workers, and programs start through binfmt, the kernel's mechanism for choosing how to load an executable. I use the fork that [LinuxOnTab](https://github.com/kilian-ai/linuxontab), another project that runs Linux in a tab, keeps of it at Linux 7.1, its C code built unchanged. Programs for this kernel are normally built against tombl's own port of musl. musl is a C library, and the C library is the layer that actually issues the system calls, so every system-call interface needs its own port of it. tombl's speaks the kernel's native interface: the generic 32-bit one that newer Linux architectures share, with its own call numbers and structure layouts.
 
 **The programs: WALI.** The [WebAssembly Linux Interface](https://github.com/arjunr2/WALI) is a research project ([paper](https://dl.acm.org/doi/10.1145/3689031.3717470)). It is deliberately thin: a wasm module imports one function per Linux system call, named after the x86-64 call (`SYS_openat`, `SYS_clone`, `SYS_rt_sigaction`), and calls it the way C code calls the kernel. Numbers and structure layouts follow x86-64, but pointers stay 32 bits wide; a later section shows what that means. Rust has a target for it, [`wasm32-wali-linux-musl`](https://doc.rust-lang.org/rustc/platform-support/wasm32-wali-linux.html), tier 3, which means the Rust project publishes no builds of it and you build the toolchain yourself. It has a musl port of its own. That target is what makes cargo and rustc compilable for wasm at all; the toolchain in the course is the Rust nightly source with a set of patches on top. WALI's reference engine is a standalone program that passes each call on to the Linux it runs on, so it needs a real Linux underneath.
 
@@ -341,3 +341,50 @@ A cold build of a project with eleven dependencies takes about half a minute, si
 - The first visit downloads about 150 MB before the toolchain is complete, though the prompt appears long before that, and a slow connection makes the first build wait for blocks.
 - The course runs one logical CPU, so only one of cargo's jobs runs at a time. More CPUs would let several rustc processes run at once, each in its own worker; I have not measured that.
 - Every program start compiles its module again, a fixed cost of most of a second for rustc on every crate.
+
+# Where it lives
+
+**The problem.** The page serves a Linux kernel binary, and Linux is under the GPL: whoever passes on the binary must make the exact source it was built from available. That source is a branch in LinuxOnTab's fork, and a branch can be rewritten or deleted. The rest of the machine comes from four other places, under other licences, and anyone who wants to read or rebuild it has to find each of them.
+
+**Five repositories.** Every part is public:
+
+<sl-table density="compact" stack>
+<table aria-label="The parts of the machine, the repository each comes from, and its licence">
+<thead><tr><th>Part</th><th>Repository</th><th>Licence</th></tr></thead>
+<tbody>
+<tr><td data-label="Part">The kernel, unchanged, at one commit</td><td data-label="Repository"><a href="https://github.com/stormlantern-dev/linux-wasm">linux-wasm</a>, tag <code>wali-kernel-f11cdab8</code></td><td data-label="Licence">GPL-2.0 with the Linux-syscall-note</td></tr>
+<tr><td data-label="Part">The runtime: tombl's JavaScript half, the translation, memory, threads, signals, and init</td><td data-label="Repository"><a href="https://github.com/stormlantern-dev/wali-runtime">wali-runtime</a></td><td data-label="Licence">MIT</td></tr>
+<tr><td data-label="Part">WALI's C library, with the patches from this post</td><td data-label="Repository"><a href="https://github.com/dlouwers/wali-musl-libc/tree/course">wali-musl-libc</a>, branch <code>course</code></td><td data-label="Licence">MIT</td></tr>
+<tr><td data-label="Part">The toolchain: patches and build scripts for rustc, cargo, clippy, rustfmt, rust-analyzer and Nushell</td><td data-label="Repository"><a href="https://github.com/stormlantern-dev/wali-toolchain">wali-toolchain</a></td><td data-label="Licence">MIT; Rust itself MIT or Apache-2.0</td></tr>
+<tr><td data-label="Part">The course page and the lessons</td><td data-label="Repository"><a href="https://github.com/stormlantern-dev/tech-course">tech-course</a></td><td data-label="Licence">MIT</td></tr>
+</tbody>
+</table>
+</sl-table>
+
+The first repository is a mirror. It holds the kernel commit the course runs, so that the source stays available whatever happens to the fork. tombl's JavaScript comes from tombl's own repository, outside the kernel tree, where it is MIT too. The note in the kernel's licence says that programs which use the kernel only through system calls are not derived works of it, so the WALI programs can carry any licence. The runtime is a closer call, because it calls the kernel's exported functions directly; I treat it, like tombl's JavaScript it builds on, as the architecture's user side.
+
+The kernel is the only GPL code the page serves. init is a small program of its own, not BusyBox, which is GPL too and would need its exact source pinned as well. The toolchain links one GPL library, cargo's libgit2, whose linking exception lets cargo be passed on under its own licence. A few crates in the toolchain and in Nushell are under the MPL, which asks only that their source be available; it is, on crates.io and in Rust's source tarball at the pinned versions. A script in the toolchain repository lists every crate's licence from the lock files.
+
+**The source inside the binary.** A wasm module can carry custom sections: named blocks of bytes that the engine skips. After linking, the kernel's build adds one called `.wali.source`, with the source repository, the commit, the licence and the build command, the way LinuxOnTab marks its own kernel. A copy of the binary therefore says where its source is, wherever it ends up. Any tool that reads wasm sections shows it:
+
+```sh
+llvm-objcopy --dump-section=.wali.source=/dev/stdout vmlinux.wasm /dev/null
+```
+
+```
+source=https://github.com/kilian-ai/linux
+commit=f11cdab81c6436625f8be5e9dc0f70c7215fd04c
+license=GPL-2.0 WITH Linux-syscall-note
+build=make LLVM=1 linuxontab_defconfig vmlinux.wasm; Debian clang version 19.1.7 (3+b1); KBUILD_BUILD_TIMESTAMP=1970-01-01
+```
+
+The build runs in a container whose base image is pinned by its digest, from the same path, with the timestamp, user and host name that Linux puts in its version string fixed. Two builds from separate checkouts gave the same SHA-256, which is also that of the file the course serves. Compared with the kernel binary LinuxOnTab ships, only the version string differs, because its compiler and build host are named there, along with the data addresses that move when its length changes. That is the evidence that the course runs LinuxOnTab's kernel as built, unchanged.
+
+**Where it stops.**
+- The container installs its compiler from Debian's archive, so a later rebuild may get a newer package; the version in the section says which one the bytes need.
+- The toolchain is not reproducible the same way. It is the Rust nightly of 11 December 2026 with the patches in its repository, but nothing checks that a rebuild gives the bytes on the disk image. Moving to a newer Rust means carrying the patches forward and rebuilding the whole toolchain.
+- The C library's fixes live in a fork, not in WALI's own repository. A program built against WALI's upstream C library still runs here, but each program it starts gets a full copy of its memory, and an environment variable with a newline in it ends the program before `main`.
+
+# What held
+
+The kernel is Linux's own code, unchanged, and the programs come from an upstream Rust target with a small set of patches. Everything that did not fit went into the runtime between them, and most of it fit there: system calls, memory, threads, signals and start-up. What did not fit are the limits wasm itself sets. No `fork`, because a program cannot reach its own call stack. No preemption, because nothing interrupts a running worker. No memory protection, because a wasm memory has no pages to protect. Proposals for switching stacks and for finer control over memory would move some of those lines; until then, the [Rust course](/lessons/rust/) is where to see what is left, with `cargo run`.
