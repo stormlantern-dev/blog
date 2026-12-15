@@ -191,6 +191,28 @@ or a list updating:
 - **Poster:** a late frame (JPEG), shown before playback and under reduced
   motion.
 
+## Step-through animations
+
+For a mechanism that happens in steps (a call stack growing, boxes handing
+work to each other), a stepper beats a video: the reader moves on with
+buttons and the current step loops. They live in `animations/` (Remotion):
+
+- An animation is data: scenes of lanes and boxes for `board()` in
+  `animations/src/board.tsx` (see `Startup.tsx`), or a hand-built component
+  like `Signals.tsx`. Register it in `src/Root.tsx`, `web/anim.tsx` and
+  `render.mjs`.
+- `npm run build:web` builds one shared bundle, `public/anim/anim.js`;
+  `npm run render` renders each figure's still, shown before the script runs
+  and in feed readers. Both run in the dev container; `render.mjs` lists the
+  system libraries the renderer needs.
+- Markup: `<figure class="anim" data-anim="<name>">` with
+  `<div data-anim-host><div class="anim-stage"><img …></div></div>` and a
+  figcaption, and once per page
+  `<script type="module" src="/anim/loader.js"></script>`.
+- Colours follow the site theme. Below 520 px the figure switches to a tall
+  layout; check phone width and dark mode, and that no label overflows its
+  box. Reduced motion shows each step's end frame.
+
 ## Covers
 
 - The layout shows covers at **16:9** with `object-fit: cover`. Generate 16:9
