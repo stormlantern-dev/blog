@@ -26,7 +26,8 @@ const courses = [
     title: 'Rust',
     summary:
       'Learn Rust with an editor and the real Rust toolchain: cargo run, ' +
-      'cargo test, clippy and cargo fmt, from ownership to serde. Best on a ' +
+      'cargo test, clippy and cargo fmt, in 24 lessons from your first ' +
+      'program to traits, lifetimes and threads. Best on a ' +
       'desktop browser: the toolchain needs about 2 GB of memory.',
   },
 ].map((c) => ({ ...c, href: `/lessons/${c.id}/`, available: pinned.has(c.id) }));
