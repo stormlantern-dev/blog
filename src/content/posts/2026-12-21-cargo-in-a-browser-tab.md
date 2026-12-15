@@ -34,7 +34,7 @@ Two existing projects each solve one half.
 
 **Why not WASI.** WASI is the better-known system interface for wasm, but it is built around handing a module only the files and sockets it was given, and it has no processes: no fork, no exec, no signals. Threads are an [early-stage proposal](https://github.com/WebAssembly/WASI/blob/main/docs/Proposals.md). cargo cannot do its job without starting rustc.
 
-**The gap.** A WALI program expects a host that behaves like 64-bit x86 Linux. The wasm kernel speaks its own 32-bit interface and expects programs built against its own C library. The runtime sits in between: it runs WALI modules as ordinary processes of the wasm kernel, and translates every call they make. The toolchain stays on an upstream Rust target, and the kernel stays unmodified. Everything that does not fit is in the runtime, and the rest of this post is about what that turned out to be.
+**The gap.** A WALI program expects a host that behaves like 64-bit x86 Linux. The wasm kernel speaks its own 32-bit interface and expects programs built against its own C library. The runtime sits in between: it runs WALI modules as ordinary processes of the wasm kernel, and translates every call they make. The toolchain stays on an upstream Rust target, with a few small patches to WALI's C library, and the kernel stays unmodified. Everything that does not fit is in the runtime, and the rest of this post is about what that turned out to be.
 
 # The machine
 
@@ -57,7 +57,7 @@ for (;;) {                                                  /* A sleeps */
 }
 ```
 
-Those two builtins are WebAssembly's own atomic wait and notify, the same operation JavaScript has as `Atomics.wait`. A worker may block on them; the page's main thread may not. So the main thread only starts the kernel, and raises the interrupts for the devices described below. Every task runs in a worker. The course machine has one logical CPU, so one task runs at a time, the way a single-core machine works.
+Those two builtins are WebAssembly's own atomic wait and notify, the same operation JavaScript has as `Atomics.wait`. A worker may block on them; the page's main thread may not. So the main thread only starts the kernel, creates a worker whenever the kernel needs one for a new task, and raises the interrupts for the devices described below. Every task runs in a worker. The course machine has one logical CPU, so one task runs at a time, the way a single-core machine works.
 
 **The devices are in the page.** The kernel's disks, console and random-number source are virtio devices, the standard interface that virtual machines use for their hardware. Here the other side of each device is JavaScript in the page: the console is the terminal you type in, a block device holds the toolchain, a file-system share holds the course files, and the entropy device reads from the browser's random-number generator.
 
@@ -198,3 +198,30 @@ if (end > b.byteLength) {
 - A guard page, the inaccessible page a thread library puts below a stack so that an overflow crashes, is ordinary memory here. A stack overflow therefore does not crash at the guard page; it writes on into whatever lies below.
 - Memory a process frees is reused within that process, but goes back to the browser only when the process exits.
 - The address space is smaller than 4 GiB in practice. When `execve` creates a process's memory, the kernel's JavaScript asks the browser to reserve room for growth to the module's maximum. If the browser refuses, it halves the request until the browser agrees. In our tests, a process could allocate about 960 MiB before `mmap` returned "out of memory".
+
+# Threads, clone, and no fork
+
+**The problem.** Linux creates processes and threads with variations of one call. `fork` copies the calling process, and both copies return from the same call, each continuing from the middle of the same function. `clone` can do the same, but can also share the memory instead of copying it and start the child on a new stack, which is how threads are made. `fork` relies on duplicating the caller's call stack, and a wasm program cannot do that: the engine keeps each function's return address and most of its local variables to itself, outside the memory the program can read. A new instance can only start at the top of a function, never halfway through one. And wasm has no instruction that starts a thread at all; on the web, every thread is a Web Worker that the page creates.
+
+**A new task is a new worker.** WALI's `clone` differs from the Linux system call in one respect: it takes a function to run in the child, passed as an index into the module's table of functions. When a program clones, the kernel creates a task as usual, and the page's main thread creates a worker for it. The new worker instantiates the same program module, and the child starts in that function. Whether it shares its parent's memory depends on the `CLONE_VM` flag. With it, the new instance imports the same shared memory. Without it, the new worker copies the parent's memory into a new one before the child runs, while the parent waits.
+
+Sharing hides a trap. Not all of a program's stack is the engine's: the data a function takes the address of lives on a stack in the program's own memory. Where that stack is, is held in `__stack_pointer`, a wasm global variable. A wasm global belongs to its instance and is not in memory, so every new instance gets its own copy, set to the initial value: the top of the stack the linker reserved, which is the very stack the parent is running on. A child that shared the parent's memory with that stack pointer would overwrite the parent's stack frames. The same goes for `__tls_base`, the global that says where the instance's thread-local variables live. So a child may share the memory only if the function it starts in first moves both globals to space of its own. The runtime cannot see that from the outside; the C library has to declare it, and the runtime acts on what it declares. That gives three paths:
+
+<sl-table density="compact" stack>
+<table aria-label="Three ways a WALI program starts a new task, and whether the new task shares its parent's memory">
+<thead><tr><th>Path</th><th>Used by</th><th>Memory</th></tr></thead>
+<tbody>
+<tr><td data-label="Path">Thread spawn</td><td data-label="Used by">Threads, including Rust's</td><td data-label="Memory">Shared</td></tr>
+<tr><td data-label="Path">Spawn a process</td><td data-label="Used by">Starting a program, as cargo starts rustc</td><td data-label="Memory">Shared until the child runs <code>execve</code></td></tr>
+<tr><td data-label="Path">Any other clone</td><td data-label="Used by">Programs built against unpatched WALI musl</td><td data-label="Memory">A copy</td></tr>
+</tbody>
+</table>
+</sl-table>
+
+The first row is the WALI import `__wasm_thread_spawn`, which the C library's `pthread_create` calls. Its start function, by convention, reads a stack and a thread-local storage address from its argument and sets both globals before anything else, so the runtime always lets it share. It turns the import into a `clone` that shares memory, open files and signal handlers, as any Linux thread does, and the new worker calls the start function with the thread's ID and the argument.
+
+The second row is how Rust's standard library starts programs. On Linux with musl, `std::process::Command` uses `posix_spawn`, the C library's combined fork-and-exec. It clones with `CLONE_VM` and `CLONE_VFORK`: the child borrows the parent's memory while the parent waits, and almost at once calls `execve`, which gives it a memory of its own. WALI's musl does not move the child's stack in its clone entry. The build used here carries a small patch that does, one of a handful of fixes to WALI's C library made for this project, and the patched library exports a marker function to say so. The runtime keeps `CLONE_VM` only for modules that export the marker. Any other module loses the flag, and its child gets a copy: correct, but slower, because the parent's whole memory is copied.
+
+**No `fork`.** A real `fork` needs the child to continue from inside the parent's `fork` call, which a fresh instance cannot do. The runtime answers it with `ENOSYS`, "function not implemented". `setjmp` and `longjmp` fail for a related reason. The `execve` section showed a JavaScript exception unwinding a program's frames, but that exception is caught outside the program, by the worker. `longjmp` has to land inside the program, in the function that called `setjmp`, and catching an unwind there needs the compiler to emit wasm's exception handling for it. The C library used here implements both as runtime imports instead. So `setjmp` returns once, as normal, and `longjmp` ends the process with status 134, the status of a program that aborted, after a message on the console.
+
+**Where it stops.** A program that calls `fork` gets an error, and so does Rust code that ends up on the `fork` path: `Command::spawn` returns an error with "function not implemented". `Command` takes that path when it cannot use `posix_spawn`, which happens with a `pre_exec` hook, a user or group to switch to, a `chroot`, or a changed `PATH` together with a bare program name. cargo and rustc, as the course uses them, stay off it; their builds run. A C program that recovers from errors with `longjmp` ends instead. Every thread and every process is a Web Worker with its own instance of the program, heavier than a Linux thread. And a program built against unpatched WALI musl pays for a full copy of its memory every time it starts another program.
