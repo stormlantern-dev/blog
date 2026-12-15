@@ -23,8 +23,7 @@ for (const [name, [folder, posterFrame]] of Object.entries(jobs)) {
   if (only && only !== name) continue;
   const out = path.join(here, "../public/img/posts", folder);
   mkdirSync(out, { recursive: true });
-  for (const theme of ["light", "dark"]) {
-    const id = `${name}-${theme}`;
+  for (const id of ["light", "dark", "tall-light", "tall-dark"].map((v) => `${name}-${v}`)) {
     const composition = await selectComposition({ serveUrl, id });
     const tmp = path.join(out, `${id}.tmp.mp4`), mp4 = path.join(out, `${id}.mp4`);
     await renderMedia({ composition, serveUrl, codec: "h264", crf: 26, outputLocation: tmp });

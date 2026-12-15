@@ -150,12 +150,16 @@
   text-align: left;
 }
 
-/* An animation rendered in both themes (animations/ in the repo): show the
-   one that matches, with the same selectors as the theme switch. */
-.prose .theme-video video.dark { display: none; }
+/* An animation rendered in both themes and two shapes (animations/ in the
+   repo): wide for the column, tall for a phone. Each rule only hides the
+   versions that do not match, with the same theme selectors as the switch. */
+@media (prefers-color-scheme: light) {
+  :where(html:not([data-theme="dark"])) .prose .theme-video video.dark { display: none; }
+}
 @media (prefers-color-scheme: dark) {
   :where(html:not([data-theme="light"])) .prose .theme-video video.light { display: none; }
-  :where(html:not([data-theme="light"])) .prose .theme-video video.dark { display: block; }
 }
+:where(html[data-theme="light"]) .prose .theme-video video.dark { display: none; }
 :where(html[data-theme="dark"]) .prose .theme-video video.light { display: none; }
-:where(html[data-theme="dark"]) .prose .theme-video video.dark { display: block; }
+@media (max-width: 560px) { .prose .theme-video video.wide { display: none; } }
+@media (min-width: 561px) { .prose .theme-video video.tall { display: none; } }
