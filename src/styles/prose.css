@@ -150,16 +150,58 @@
   text-align: left;
 }
 
-/* An animation rendered in both themes and two shapes (animations/ in the
-   repo): wide for the column, tall for a phone. Each rule only hides the
-   versions that do not match, with the same theme selectors as the switch. */
-@media (prefers-color-scheme: light) {
-  :where(html:not([data-theme="dark"])) .prose .theme-video video.dark { display: none; }
+/* Step-by-step animations (animations/ in the repo, loaded by
+   /anim/loader.js): the stage sits on the same panel as diagrams and code,
+   and the animation takes its colours from the diagram roles. The kernel
+   has its own pair, teal, to tell it from the program. */
+.prose .anim {
+  margin: var(--sl-space-6) 0;
+  --anim-kernel: var(--sl-color-teal-50);
+  --anim-kernel-line: var(--sl-color-teal-400);
 }
 @media (prefers-color-scheme: dark) {
-  :where(html:not([data-theme="light"])) .prose .theme-video video.light { display: none; }
+  :where(html:not([data-theme="light"])) .prose .anim {
+    --anim-kernel: var(--sl-color-teal-800);
+    --anim-kernel-line: var(--sl-color-teal-300);
+  }
 }
-:where(html[data-theme="light"]) .prose .theme-video video.dark { display: none; }
-:where(html[data-theme="dark"]) .prose .theme-video video.light { display: none; }
-@media (max-width: 560px) { .prose .theme-video video.wide { display: none; } }
-@media (min-width: 561px) { .prose .theme-video video.tall { display: none; } }
+:where(html[data-theme="dark"]) .prose .anim {
+  --anim-kernel: var(--sl-color-teal-800);
+  --anim-kernel-line: var(--sl-color-teal-300);
+}
+.prose .anim-stage {
+  background: var(--sl-color-diagram-ground);
+  border: 1px solid var(--sl-color-panel-border);
+  border-radius: var(--sl-radius-panel);
+  box-shadow: var(--sl-shadow-panel);
+  overflow: hidden;
+}
+.prose .anim-stage img { display: block; width: 100%; height: auto; border-radius: 0; }
+.prose .anim-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sl-space-2);
+  margin-top: var(--sl-space-3);
+  flex-wrap: wrap;
+}
+.prose .anim-count {
+  flex: 1;
+  text-align: center;
+  color: var(--sl-color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.prose .anim-bar button {
+  font: inherit;
+  color: inherit;
+  background: var(--sl-color-panel);
+  border: 1px solid var(--sl-color-panel-border);
+  border-radius: var(--sl-radius-sm);
+  padding: var(--sl-space-1) var(--sl-space-3);
+  cursor: pointer;
+  min-height: 44px;
+}
+.prose .anim-count { white-space: nowrap; }
+@media (max-width: 480px) { .prose .anim-word { display: none; } .prose .anim-bar button { min-width: 44px; } }
+.prose .anim-bar button:disabled { opacity: 0.45; cursor: default; }
+.prose .anim-bar button:focus-visible { outline: 2px solid var(--sl-color-accent-text); outline-offset: 2px; }
+.prose .anim-step { margin: var(--sl-space-2) 0 0; font-weight: 500; min-height: 3em; }

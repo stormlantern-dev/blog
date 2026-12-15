@@ -2,12 +2,40 @@ import React from "react";
 import {
   AbsoluteFill, Easing, Sequence, continueRender, delayRender, interpolate, useCurrentFrame,
 } from "remotion";
-import { MONO, Palette, SANS, Theme, fonts, palette } from "./theme";
+import { MONO, Palette, SANS, Theme, loadFonts, palette } from "./theme";
 
 // Signal delivery, three scenes: ordinary Linux, this machine, and a loop
-// that makes no system calls. 30 fps.
-const A = 300, B = 480, C = 270;
+// that makes no system calls. 30 fps. Every scene is a row of equal steps:
+// the step's action happens in its first second or so, then it holds, so a
+// step can be played on a loop by itself (the stepper on the blog does).
+const S = 90;
+const T = (k: number, off = 0) => k * S + off;
+type Step = [number, string];
+const stepsA: Step[] = [
+  [T(0), "A program is running."],
+  [T(1), "Ctrl-C: the kernel sends the process SIGINT."],
+  [T(2), "The kernel saves the registers on the program's stack…"],
+  [T(3), "…and points the instruction pointer at the handler."],
+  [T(4), "The handler returns to a stub that calls rt_sigreturn: the registers come back."],
+];
+const stepsB: Step[] = [
+  [T(0), "The program reads from the terminal. Each layer is a call on the same stack."],
+  [T(1), "No input yet: the kernel parks the worker."],
+  [T(2), "Ctrl-C wakes the task. On its way out, the kernel finds SIGINT pending."],
+  [T(3), "The kernel calls the handler as a function, on top of the system call."],
+  [T(4), "The handler returns into the kernel, which restores the signal mask."],
+  [T(5), "Without SA_RESTART, the read returns EINTR, and the program carries on."],
+];
+const stepsC: Step[] = [
+  [T(0), "This program only computes, and makes no system calls."],
+  [T(1), "SIGINT is pending, but the kernel only runs when the program calls it."],
+  [T(2), "Nothing reaches the loop. Only reloading the page stops it."],
+];
+const A = stepsA.length * S, B = stepsB.length * S, C = stepsC.length * S;
 export const SIGNALS_FRAMES = A + B + C;
+// Every step as a frame range of the whole animation, with its text.
+export const SIGNALS_STEPS = ([[0, stepsA], [A, stepsB], [A + B, stepsC]] as [number, Step[]][])
+  .flatMap(([at, steps]) => steps.map(([from, text]) => ({ from: at + from, to: at + from + S - 1, text })));
 
 const ease = Easing.inOut(Easing.cubic);
 const ramp = (f: number, from: number, len = 15) =>
@@ -20,20 +48,20 @@ type Layer = "program" | "runtime" | "kernel" | "handler" | "saved";
 // phone, with larger type).
 export type Shape = "wide" | "tall";
 type L = {
-  w: number; h: number; sx: number; sw: number; bh: number; gap: number; base: number;
+  w: number; h: number; hBare: number; sx: number; sw: number; bh: number; gap: number; base: number;
   kx: number; kw: number; ky: number; px: number; pw: number; pTopA: number; pTopC: number;
   titleTop: number; capTop: number; capRight: number;
   fTitle: number; fLabel: number; fSub: number; fTag: number; fCap: number; fSmall: number; fValue: number; fPill: number;
 };
 export const layouts: Record<Shape, L> = {
   wide: {
-    w: 1280, h: 720, sx: 110, sw: 540, bh: 72, gap: 12, base: 516,
+    w: 1280, h: 720, hBare: 640, sx: 110, sw: 540, bh: 72, gap: 12, base: 516,
     kx: 820, kw: 360, ky: 470, px: 820, pw: 360, pTopA: 200, pTopC: 230,
     titleTop: 36, capTop: 652, capRight: 100,
     fTitle: 38, fLabel: 28, fSub: 21, fTag: 19, fCap: 29, fSmall: 20, fValue: 28, fPill: 24,
   },
   tall: {
-    w: 720, h: 900, sx: 36, sw: 648, bh: 84, gap: 12, base: 500,
+    w: 720, h: 900, hBare: 760, sx: 36, sw: 648, bh: 84, gap: 12, base: 500,
     kx: 36, kw: 316, ky: 636, px: 368, pw: 316, pTopA: 636, pTopC: 636,
     titleTop: 30, capTop: 772, capRight: 36,
     fTitle: 40, fLabel: 34, fSub: 25, fTag: 24, fCap: 31, fSmall: 24, fValue: 30, fPill: 28,
@@ -152,28 +180,26 @@ const Panel: React.FC<{ p: Palette; top: number; label: string; value: string; h
   };
 
 // --- scene A: ordinary Linux ------------------------------------------------
+const Cap = React.createContext(true);
+const Captions: React.FC<{ p: Palette; f: number; steps: Step[] }> = (props) =>
+  React.useContext(Cap) ? <Caption {...props} /> : null;
+
 const Linux: React.FC<{ p: Palette }> = ({ p }) => {
   const f = useCurrentFrame();
   const L = useL();
-  const ip = f < 130 ? "compute" : f < 185 ? "handler" : "compute";
+  const ip = f >= T(3, 10) && f < T(4, 10) ? "handler" : "compute";
   return (
     <>
       <Title p={p} text="Ordinary Linux" />
       <Box p={p} f={f} slot={0} layer="program" label="main" at={0} />
       <Box p={p} f={f} slot={1} layer="program" label="compute" sub="running" at={6} />
-      <Box p={p} f={f} slot={2} layer="saved" label="saved registers" at={95} out={200} />
-      <Box p={p} f={f} slot={3} layer="handler" label="on_sigint" at={130} out={180} />
+      <Box p={p} f={f} slot={2} layer="saved" label="saved registers" at={T(2, 10)} out={T(4, 30)} />
+      <Box p={p} f={f} slot={3} layer="handler" label="on_sigint" at={T(3, 10)} out={T(4, 10)} />
       <StackLabel p={p} text="the program's stack" />
       <Panel p={p} top={L.pTopA} label="instruction pointer" value={`→ ${ip}`} hot={ip === "handler"} />
-      <Terminal p={p} f={f} press={45} />
-      <Signal p={p} f={f} from={50} to={85} tx={L.sx + L.sw - 70} ty={slotY(L, 1) + L.bh / 2} gone={95} />
-      <Caption p={p} f={f} steps={[
-        [0, "A program is running."],
-        [45, "Ctrl-C: the kernel sends the process SIGINT."],
-        [95, "The kernel saves the registers on the program's stack…"],
-        [130, "…and points the instruction pointer at the handler."],
-        [180, "The handler returns to a stub that calls rt_sigreturn: the registers come back."],
-      ]} />
+      <Terminal p={p} f={f} press={T(1, 5)} />
+      <Signal p={p} f={f} from={T(1, 10)} to={T(1, 42)} tx={L.sx + L.sw - 70} ty={slotY(L, 1) + L.bh / 2} gone={T(1, 55)} />
+      <Captions p={p} f={f} steps={stepsA} />
     </>
   );
 };
@@ -182,27 +208,21 @@ const Linux: React.FC<{ p: Palette }> = ({ p }) => {
 const Here: React.FC<{ p: Palette }> = ({ p }) => {
   const f = useCurrentFrame();
   const L = useL();
-  const ksub = f < 80 ? "the system call" : f < 170 ? "waiting for input" : f < 270 ? "SIGINT pending" : f < 320 ? "restores the signal mask" : "returns EINTR";
+  const ksub = f < T(1, 10) ? "the system call" : f < T(2, 37) ? "waiting for input"
+    : f < T(4, 10) ? "SIGINT pending" : f < T(5, 5) ? "restores the signal mask" : "returns EINTR";
   return (
     <>
       <Title p={p} text="Here: one worker, one call stack" />
-      <Box p={p} f={f} slot={0} layer="program" label="main" sub={f >= 410 ? "read() returned EINTR" : undefined} at={0} />
-      <Box p={p} f={f} slot={1} layer="program" label="read()" sub="C library" at={12} out={395} />
-      <Box p={p} f={f} slot={2} layer="runtime" label="SYS_read" sub="translates the call" at={24} out={370} />
-      <Box p={p} f={f} slot={3} layer="kernel" label="syscall" sub={ksub} at={36} out={345}
-        dim={f >= 80 && f < 170 ? ramp(f, 80, 10) : 0} ring={f >= 170 && f < 200 ? 1 : 0} />
-      <Box p={p} f={f} slot={4} layer="handler" label="on_sigint" sub="called as a function" at={200} out={270} />
+      <Box p={p} f={f} slot={0} layer="program" label="main" sub={f >= T(5, 65) ? "read() returned EINTR" : undefined} at={0} />
+      <Box p={p} f={f} slot={1} layer="program" label="read()" sub="C library" at={12} out={T(5, 55)} />
+      <Box p={p} f={f} slot={2} layer="runtime" label="SYS_read" sub="translates the call" at={24} out={T(5, 35)} />
+      <Box p={p} f={f} slot={3} layer="kernel" label="syscall" sub={ksub} at={36} out={T(5, 15)}
+        dim={f >= T(1, 10) && f < T(2, 37) ? ramp(f, T(1, 10), 10) : 0} ring={f >= T(2, 37) && f < T(2, 75) ? 1 : 0} />
+      <Box p={p} f={f} slot={4} layer="handler" label="on_sigint" sub="called as a function" at={T(3, 10)} out={T(4, 10)} />
       <StackLabel p={p} text="the worker's call stack" />
-      <Terminal p={p} f={f} press={140} />
-      <Signal p={p} f={f} from={145} to={172} tx={L.sx + L.sw - 70} ty={slotY(L, 3) + L.bh / 2} gone={185} />
-      <Caption p={p} f={f} steps={[
-        [0, "The program reads from the terminal. Each layer is a call on the same stack."],
-        [80, "No input yet: the kernel parks the worker."],
-        [140, "Ctrl-C wakes the task. On its way out, the kernel finds SIGINT pending."],
-        [200, "The kernel calls the handler as a function, on top of the system call."],
-        [270, "The handler returns into the kernel, which restores the signal mask."],
-        [330, "Without SA_RESTART, the read returns EINTR, and the program carries on."],
-      ]} />
+      <Terminal p={p} f={f} press={T(2, 5)} />
+      <Signal p={p} f={f} from={T(2, 10)} to={T(2, 37)} tx={L.sx + L.sw - 70} ty={slotY(L, 3) + L.bh / 2} gone={T(2, 50)} />
+      <Captions p={p} f={f} steps={stepsB} />
     </>
   );
 };
@@ -212,45 +232,40 @@ const Loop: React.FC<{ p: Palette }> = ({ p }) => {
   const f = useCurrentFrame();
   const L = useL();
   const i = (f * 7919 * 13).toLocaleString("en-US");
-  const waited = Math.max(0, (f - 75) / 30);
+  const waited = Math.max(0, (f - T(1, 35)) / 30);
   return (
     <>
       <Title p={p} text="A loop without system calls" />
       <Box p={p} f={f} slot={0} layer="program" label="main" at={0} />
       <Box p={p} f={f} slot={1} layer="program" label="loop" sub={`i = ${i}`} at={6} />
       <StackLabel p={p} text="the worker's call stack" />
-      {f >= 75 ? (
-        <Panel p={p} top={L.pTopC} label="kernel" value={`SIGINT pending`} note={`waiting ${waited.toFixed(1)} s`} kernel
-          opacity={ramp(f, 75, 10)} />
+      {f >= T(1, 35) ? (
+        <Panel p={p} top={L.pTopC} label="kernel" value="SIGINT pending" note={`waiting ${waited.toFixed(1)} s`} kernel
+          opacity={ramp(f, T(1, 35), 10)} />
       ) : null}
-      <Terminal p={p} f={f} press={45} />
-      <Signal p={p} f={f} from={50} to={75} tx={L.px + L.pw / 2} ty={L.pTopC + 20} gone={80} />
-      <Caption p={p} f={f} steps={[
-        [0, "This program only computes, and makes no system calls."],
-        [45, "SIGINT is pending, but the kernel only runs when the program calls it."],
-        [150, "Nothing reaches the loop. Only reloading the page stops it."],
-      ]} />
+      <Terminal p={p} f={f} press={T(1, 5)} />
+      <Signal p={p} f={f} from={T(1, 10)} to={T(1, 35)} tx={L.px + L.pw / 2} ty={L.pTopC + 20} gone={T(1, 40)} />
+      <Captions p={p} f={f} steps={stepsC} />
     </>
   );
 };
 
-export const Signals: React.FC<{ theme: Theme; shape: Shape }> = ({ theme, shape }) => {
-  const [handle] = React.useState(() => delayRender("fonts"));
-  React.useEffect(() => { fonts.then(() => continueRender(handle)); }, [handle]);
+// theme "site" takes its colours from the blog's CSS variables, so it follows
+// the reader's theme live; "light" and "dark" are fixed, for rendering.
+// captions: false leaves the step text to the page, and the frame is shorter.
+export const Signals: React.FC<{ theme: Theme; shape: Shape; captions?: boolean }> = ({ theme, shape, captions = true }) => {
+  const [handle] = React.useState(() => (theme === "site" ? null : delayRender("fonts")));
+  React.useEffect(() => { if (handle !== null) loadFonts().then(() => continueRender(handle)); }, [handle]);
   const p = palette[theme];
-  const f = useCurrentFrame();
-  // A short fade between scenes.
-  const cut = (at: number) => 1 - Math.min(ramp(f, at - 10, 10), 1 - ramp(f, at, 10));
-  const o = Math.min(cut(A), cut(A + B));
   return (
+    <Cap.Provider value={captions}>
     <LCtx.Provider value={layouts[shape]}>
     <AbsoluteFill style={{ background: p.ground }}>
-      <AbsoluteFill style={{ opacity: o }}>
-        <Sequence durationInFrames={A}><Linux p={p} /></Sequence>
-        <Sequence from={A} durationInFrames={B}><Here p={p} /></Sequence>
-        <Sequence from={A + B} durationInFrames={C}><Loop p={p} /></Sequence>
-      </AbsoluteFill>
+      <Sequence durationInFrames={A}><Linux p={p} /></Sequence>
+      <Sequence from={A} durationInFrames={B}><Here p={p} /></Sequence>
+      <Sequence from={A + B} durationInFrames={C}><Loop p={p} /></Sequence>
     </AbsoluteFill>
     </LCtx.Provider>
+    </Cap.Provider>
   );
 };

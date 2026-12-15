@@ -236,15 +236,13 @@ The second row is how Rust's standard library starts programs. On Linux with mus
 
 A task that is blocked in the kernel, in a `read` from the terminal or in `sleep`, does not need to come out by itself. The signal wakes it, its call is interrupted, and the steps above follow. Without a handler, the default action applies on that same way out of the kernel. When it ends the process, the task's last switch away from its CPU stops its worker: the worker throws, the exception unwinds the program and the kernel together, and the worker ends.
 
-The animation follows one Ctrl-C three times: on ordinary Linux, here during a `read`, and here during a loop that makes no system calls.
+The animation follows one Ctrl-C three times: on ordinary Linux, here during a `read`, and here during a loop that makes no system calls. Step through it with the buttons; each step repeats until you move on.
 
-<figure class="theme-video">
-  <video class="light wide" data-autoplay controls loop muted playsinline preload="metadata" width="1280" height="720" poster="/img/posts/cargo-in-a-browser-tab/signals-light-poster.jpg" aria-label="Animation: a Ctrl-C delivered on ordinary Linux, on this machine during a read, and during a loop without system calls."><source src="/img/posts/cargo-in-a-browser-tab/signals-light.mp4" type="video/mp4" /></video>
-  <video class="dark wide" data-autoplay controls loop muted playsinline preload="metadata" width="1280" height="720" poster="/img/posts/cargo-in-a-browser-tab/signals-dark-poster.jpg" aria-label="Animation: a Ctrl-C delivered on ordinary Linux, on this machine during a read, and during a loop without system calls."><source src="/img/posts/cargo-in-a-browser-tab/signals-dark.mp4" type="video/mp4" /></video>
-  <video class="light tall" data-autoplay controls loop muted playsinline preload="metadata" width="720" height="900" poster="/img/posts/cargo-in-a-browser-tab/signals-tall-light-poster.jpg" aria-label="Animation: a Ctrl-C delivered on ordinary Linux, on this machine during a read, and during a loop without system calls."><source src="/img/posts/cargo-in-a-browser-tab/signals-tall-light.mp4" type="video/mp4" /></video>
-  <video class="dark tall" data-autoplay controls loop muted playsinline preload="metadata" width="720" height="900" poster="/img/posts/cargo-in-a-browser-tab/signals-tall-dark-poster.jpg" aria-label="Animation: a Ctrl-C delivered on ordinary Linux, on this machine during a read, and during a loop without system calls."><source src="/img/posts/cargo-in-a-browser-tab/signals-tall-dark.mp4" type="video/mp4" /></video>
+<figure class="anim" data-anim="signals" aria-label="Animation, in steps: a Ctrl-C delivered on ordinary Linux, on this machine during a read, and during a loop without system calls.">
+  <div data-anim-host><div class="anim-stage"><img src="/img/posts/cargo-in-a-browser-tab/signals.png" width="1280" height="640" alt="The worker's call stack, from the bottom: main, read, the runtime's SYS_read, the kernel's system call, and on top the program's signal handler." /></div></div>
   <figcaption>On Linux the kernel saves the registers on the program's stack and points the instruction pointer at the handler. Here the program, the runtime's translation and the kernel are calls on one worker's stack, and the kernel calls the handler on top of them before the read returns. A loop that never calls the kernel never receives the signal.</figcaption>
 </figure>
+<script type="module" src="/anim/loader.js"></script>
 
 <sl-table density="compact" stack>
 <table aria-label="How signal delivery differs between ordinary Linux and this machine">
