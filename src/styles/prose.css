@@ -149,3 +149,13 @@
   margin-top: var(--sl-space-2);
   text-align: left;
 }
+
+/* An animation rendered in both themes (animations/ in the repo): show the
+   one that matches, with the same selectors as the theme switch. */
+.prose .theme-video video.dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :where(html:not([data-theme="light"])) .prose .theme-video video.light { display: none; }
+  :where(html:not([data-theme="light"])) .prose .theme-video video.dark { display: block; }
+}
+:where(html[data-theme="dark"]) .prose .theme-video video.light { display: none; }
+:where(html[data-theme="dark"]) .prose .theme-video video.dark { display: block; }
